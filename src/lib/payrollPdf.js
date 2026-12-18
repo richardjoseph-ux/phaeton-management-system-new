@@ -27,8 +27,8 @@ const WHITE = { r: 255, g: 255, b: 255 };
 
 const PAGE = { w: 210, h: 297, margin: 16 };
 // NO, DATE, DR NO, VEHICLE, FROM, TO, RATE, FUEL SUB — sums to content width (178)
-const COLS = [8, 22, 26, 18, 28, 28, 26, 22];
-const HEADERS = ['NO.', 'DATE', 'DR NO.', 'VEHICLE', 'RATE', 'FUEL SUB.'];
+const COLS = [8, 27, 24, 18, 26, 26, 26, 23];
+const HEADERS = ['NO.', 'DATE', 'DR NO.', 'VEHICLE', 'RATE', 'FUEL SUBSIDY'];
 const FULL_COLS = [0, 1, 2, 3, 6, 7];
 const ROW_H = 8.5;
 const FILLER_ROWS = 12;
@@ -110,12 +110,12 @@ export async function generatePayrollPDF(payload) {
     ['Plate No.', plateLabel || '—'],
     ['Company', clientName || '—'],
     ['BS / SOA No.', cycleNames.length ? cycleNames.join(', ') : '—'],
-    ['Payroll Period', periodStart ? `${formatDateDisplay(periodStart)} – ${formatDateDisplay(periodEnd)}` : '—'],
+    ['Payroll Period', periodStart ? `${formatDateDisplay(periodStart)} –\n${formatDateDisplay(periodEnd)}` : '—'],
     ['Pay Date', formatDateDisplay(billingDate)],
   ];
 
   const colW = contentW / 3;
-  const cellH = 13;
+  const cellH = 15;
   setDraw(doc, HAIR, 0.3);
   doc.roundedRect(mL, y, contentW, cellH * 2, 1.5, 1.5, 'S');
   infoPairs.forEach((pair, i) => {
@@ -127,11 +127,29 @@ export async function generatePayrollPDF(payload) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
     setTxt(doc, MUTED);
-    doc.text(pair[0].toUpperCase(), x + 5, cy + 4.5);
+    doc.text(pair[0].toUpperCase(), x + 5, cy + 4.2);
+
+    // Keep the value inside its box: step the size down until it sits on one
+    // line, otherwise wrap to two lines and grow upward from the cell floor.
+    const maxW = colW - 9;
+    const value = String(pair[1]);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
+    let size = 8;
+    for (size = 9; size >= 8; size -= 0.5) {
+      doc.setFontSize(size);
+      if (doc.splitTextToSize(value, maxW).length === 1) break;
+    }
+    size = Math.max(size, 8);
+    doc.setFontSize(size);
+    let lines = doc.splitTextToSize(value, maxW);
+    if (lines.length > 2) {
+      let second = lines.slice(1).join(' ');
+      while (second.length > 1 && doc.getTextWidth(second) > maxW) second = second.slice(0, -1);
+      lines = [lines[0], `${second.replace(/[\s,]+$/, '')}…`];
+    }
+    const lineH = size * 0.41;
     setTxt(doc, INK);
-    doc.text(doc.splitTextToSize(String(pair[1]), colW - 10), x + 5, cy + 9.5);
+    doc.text(lines, x + 5, cy + cellH - 4 - (lines.length - 1) * lineH);
   });
   y += cellH * 2 + 8;
 
@@ -155,48 +173,69 @@ export async function generatePayrollPDF(payload) {
 
     const destX = colX[4], destW = COLS[4] + COLS[5];
     doc.text('DESTINATION', destX + destW / 2, topY + r1H / 2 + 1.2, { align: 'center' });
+    setDraw(doc, LIGHT, 0.2);
+    doc.line(destX + 2, topY + r1H, destX + destW - 2, topY + r1H);
+    doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.3);
+    setTxt(doc, NAVY);
     doc.text('FROM', colX[4] + COLS[4] / 2, topY + r1H + r2H / 2 + 1, { align: 'center' });
     doc.text('TO', colX[5] + COLS[5] / 2, topY + r1H + r2H / 2 + 1, { align: 'center' });
 
     setDraw(doc, NAVY, 0.4);
     doc.line(mL, topY + totalH, mR, topY + totalH);
-    // light vertical separators
+    // light vertical separators (the destination split starts below its title)
     setDraw(doc, HAIR, 0.2);
-    for (let i = 1; i < colX.length - 1; i++) doc.line(colX[i], topY, colX[i], topY + totalH);
+    for (let i = 1; i < colX.length - 1; i++) {
+      doc.line(colX[i], i === 5 ? topY + r1H : topY, colX[i], topY + totalH);
+    }
     return topY + totalH;
   };
 
+  const CELL_FONT = 7.2;
+  const cellLines = (v, w) => {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(CELL_FONT);
+    return doc.splitTextToSize(String(v), w - 3);
+  };
+
+  // Row grows so every wrapped word stays inside its cell
+  const rowHeight = (vals) => {
+    let maxLines = 1;
+    COLS.forEach((w, ci) => {
+      if (ci === 0 || ci === 6 || ci === 7) return;
+      const v = vals[ci] != null ? String(vals[ci]) : '';
+      if (!v) return;
+      maxLines = Math.max(maxLines, cellLines(v, w).length);
+    });
+    return Math.max(ROW_H, maxLines * CELL_FONT * 0.41 + 4);
+  };
+
   const drawRow = (topY, vals, zebra) => {
+    const h = rowHeight(vals);
     if (zebra) {
       setFill(doc, ZEBRA);
-      doc.rect(mL, topY, contentW, ROW_H, 'F');
+      doc.rect(mL, topY, contentW, h, 'F');
     }
     setDraw(doc, HAIR, 0.15);
-    for (let i = 1; i < colX.length - 1; i++) doc.line(colX[i], topY, colX[i], topY + ROW_H);
+    for (let i = 1; i < colX.length - 1; i++) doc.line(colX[i], topY, colX[i], topY + h);
 
-    const by = topY + ROW_H / 2 + 1.4;
     COLS.forEach((w, ci) => {
       const x = colX[ci];
       const v = vals[ci] != null ? String(vals[ci]) : '';
       if (!v) return;
-      if (ci === 0) {
-        doc.setFont('helvetica', 'normal');
+      if (ci === 0 || ci === 6 || ci === 7) {
+        doc.setFont('helvetica', ci === 0 ? 'normal' : 'bold');
         doc.setFontSize(7.5);
         setTxt(doc, INK);
-        doc.text(v, x + w / 2, by, { align: 'center' });
-      } else if (ci === 6 || ci === 7) {
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        setTxt(doc, INK);
-        doc.text(v, x + w / 2, by, { align: 'center' });
-      } else {
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.2);
-        setTxt(doc, INK);
-        doc.text(doc.splitTextToSize(v, w - 3), x + w / 2, by, { align: 'center' });
+        doc.text(v, x + w / 2, topY + h / 2 + 1.4, { align: 'center' });
+        return;
       }
+      const lines = cellLines(v, w);
+      const lineH = CELL_FONT * 0.41;
+      setTxt(doc, INK);
+      doc.text(lines, x + w / 2, topY + h / 2 - ((lines.length - 1) * lineH) / 2 + 1.2, { align: 'center' });
     });
+    return h;
   };
 
   const bottomLimit = PAGE.h - 96;
@@ -207,7 +246,7 @@ export async function generatePayrollPDF(payload) {
       doc.addPage();
       rowY = drawHeader(PAGE.margin);
     }
-    drawRow(rowY, [
+    rowY += drawRow(rowY, [
       i + 1,
       formatDateDisplay(trip.delivery_date),
       trip.dr_number || '—',
@@ -217,15 +256,13 @@ export async function generatePayrollPDF(payload) {
       peso((trip.gross_rate || 0) - (trip.tax_deduction || 0) - (trip.hidden_fee || 0) - (trip.backload_amount || 0) - (trip.special_trip_total || 0)),
       trip._fuelSubsidy > 0 ? peso(trip._fuelSubsidy) : '—',
     ], i % 2 === 1);
-    rowY += ROW_H;
   });
 
   // light filler rows
   const dataCount = trips.length;
   for (let i = dataCount; i < FILLER_ROWS; i++) {
     if (rowY + ROW_H > bottomLimit) break;
-    drawRow(rowY, [], i % 2 === 1);
-    rowY += ROW_H;
+    rowY += drawRow(rowY, [], i % 2 === 1);
   }
 
   setDraw(doc, NAVY, 0.4);
