@@ -26,10 +26,9 @@ export default function TripAdjustments({ trip, className = '' }) {
       {specialTrip > 0 && (
         <div className="text-[10px] font-normal text-blue-600 leading-snug">
           <div>Special Trip — {extras} extra drop{extras === 1 ? '' : 's'}</div>
-          {Array.from({ length: extras }).map((_, i) => (
-            <div key={i} className="pl-1.5">Drop {i + 2} +₱{formatAmount(each)}</div>
-          ))}
-          <div className="pl-1.5 font-medium">Total +₱{formatAmount(specialTrip)}</div>
+          <div className="pl-1.5">
+            {extras} × ₱{formatAmount(each)} = <span className="font-medium">₱{formatAmount(specialTrip)}</span>
+          </div>
         </div>
       )}
     </div>

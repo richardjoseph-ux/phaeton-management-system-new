@@ -22,10 +22,7 @@ export const tripAdjustmentLines = (trip) => {
       || (perDrop > 0 ? Math.round(specialTrip / perDrop) : 0);
     const each = perDrop || (extras > 0 ? specialTrip / extras : specialTrip);
     lines.push(`Special Trip: ${extras} extra drop${extras === 1 ? '' : 's'}`);
-    for (let i = 0; i < extras; i++) {
-      lines.push(`  Drop ${i + 2} +P${formatAmount(each)}`);
-    }
-    lines.push(`  Total +P${formatAmount(specialTrip)}`);
+    lines.push(`  ${extras} x P${formatAmount(each)} = P${formatAmount(specialTrip)}`);
   }
 
   return lines;
