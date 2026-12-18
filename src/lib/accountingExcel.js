@@ -64,7 +64,7 @@ function statementRows({ cycle, client, trips, lineItems = [], soaDate, periodCo
   );
   lineItems.forEach(({ trip, dr, first }) => {
     if (!includeDr) {
-      const route = `${trip.pickup_location || '—'} → ${trip.delivery_location || '—'} + ${trip.delivery_code || '—'}${trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
+      const route = `${trip.pickup_location || '—'} → ${trip.delivery_location || '—'}${trip.delivery_code ? ` (${trip.delivery_code})` : ''}${trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
       rows.push([formatDateDisplay(trip.delivery_date), route, trip.truck_type || '—', money(trip.gross_rate)]);
       return;
     }
