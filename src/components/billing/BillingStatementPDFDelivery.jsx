@@ -12,6 +12,7 @@ import { formatDateDisplay, formatAmount } from '@/lib/dateUtils';
 import { generateBillingStatementPDF, LOGO_URL } from '@/lib/billingStatementPdf';
 import { exportStatementExcel } from '@/lib/accountingExcel';
 import { getDrRows, drRouteLabel } from '@/lib/drEntries';
+import TripAdjustments from '@/components/billing/TripAdjustments';
 
 const COMPANY = {
   name: 'Phaeton Trucking Services',
@@ -183,8 +184,13 @@ export default function BillingStatementPDFDelivery() {
                       <td className="px-4 py-2.5">
                         <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium inline-flex items-center gap-1"><Truck className="w-3 h-3" />{trip.truck_type}</span>
                       </td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-primary whitespace-nowrap">
-                        {index === 0 ? `₱${formatAmount(trip.gross_rate || 0)}` : ''}
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        {index === 0 && (
+                          <>
+                            <div className="font-semibold text-primary">₱{formatAmount(trip.gross_rate || 0)}</div>
+                            <TripAdjustments trip={trip} className="mt-0.5" />
+                          </>
+                        )}
                       </td>
                     </tr>
                   ));
