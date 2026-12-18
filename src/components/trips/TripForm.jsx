@@ -11,6 +11,7 @@ import { Check, ChevronsUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { calculateTripFees } from '@/lib/feeCalculator';
 import DrEntriesEditor from '@/components/trips/DrEntriesEditor';
+import SpecialTripEditor from '@/components/trips/SpecialTripEditor';
 import { Switch } from '@/components/ui/switch';
 
 export default function TripForm({ open, onClose, onSaved, editData, isDuplicate = false, clients, subcontractors, billingCycles }) {
@@ -21,7 +22,8 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     delivery_location: '', delivery_code: '', trip_route_code: '',
     first_cheque_date: '', delivery_date: '', billing_date: '',
     particular: '', waybill_number: '',
-    billing_cycle_id: '', billing_cycle_name: '', is_backload: false
+    billing_cycle_id: '', billing_cycle_name: '', is_backload: false,
+    is_special_trip: false, special_trip_amount: ''
   });
   const [drEntries, setDrEntries] = useState([{ dr_number: '', delivery_location: '', delivery_code: '' }]);
   const [saving, setSaving] = useState(false);
@@ -111,6 +113,8 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
         billing_cycle_id: editData.billing_cycle_id || '',
         billing_cycle_name: editData.billing_cycle_name || '',
         is_backload: Boolean(editData.is_backload),
+        is_special_trip: Boolean(editData.is_special_trip),
+        special_trip_amount: editData.special_trip_amount ?? '',
       });
     } else {
       setForm({
@@ -120,7 +124,8 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
         delivery_location: '', delivery_code: '', trip_route_code: '',
         first_cheque_date: '', delivery_date: '', billing_date: '',
         particular: '', waybill_number: '',
-        billing_cycle_id: '', billing_cycle_name: '', is_backload: false
+        billing_cycle_id: '', billing_cycle_name: '', is_backload: false,
+        is_special_trip: false, special_trip_amount: ''
       });
     }
 
@@ -320,7 +325,12 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     // Backload adds 20% on top of the configured route rate before deductions
     const baseGrossRate = getDirectRouteRate(matchedRoute, currentTruckType);
     const backloadAmount = form.is_backload ? baseGrossRate * 0.2 : 0;
-    const grossRate = baseGrossRate + backloadAmount;
+    // Special trip charges the entered amount for every DR after the first
+    const extraDrCount = Math.max(cleanedDrEntries.length - 1, 0);
+    const specialTripTotal = form.is_special_trip
+      ? (Number(form.special_trip_amount) || 0) * extraDrCount
+      : 0;
+    const grossRate = baseGrossRate + backloadAmount + specialTripTotal;
 
     // Calculate all fees using the new fee calculator
     // This will lookup the hidden fee percentage from ClientAccount.pickup_location_fees
@@ -338,6 +348,7 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     const calculatedFinancials = {
       gross_rate: feeBreakdown.gross_rate,
       backload_amount: backloadAmount,
+      special_trip_total: specialTripTotal,
       tax_deduction: feeBreakdown.tax_deduction,
       hidden_fee: feeBreakdown.hidden_fee,
       admin_fee: feeBreakdown.admin_fee,
@@ -346,15 +357,20 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     const existingFinancials = {
       gross_rate: editData?.gross_rate,
       backload_amount: editData?.backload_amount,
+      special_trip_total: editData?.special_trip_total,
       tax_deduction: editData?.tax_deduction,
       hidden_fee: editData?.hidden_fee,
       admin_fee: editData?.admin_fee,
       net_payroll: editData?.net_payroll
     };
+    const savedDrCount = editData?.dr_entries?.length || (editData?.dr_number ? 1 : 0);
     const rateInputsChanged = editData && (
       ['client_account_id', 'pickup_location', 'delivery_location', 'delivery_code', 'truck_type', 'delivery_date']
         .some(field => form[field] !== editData[field]) ||
-      Boolean(form.is_backload) !== Boolean(editData.is_backload)
+      Boolean(form.is_backload) !== Boolean(editData.is_backload) ||
+      Boolean(form.is_special_trip) !== Boolean(editData.is_special_trip) ||
+      Number(form.special_trip_amount || 0) !== Number(editData.special_trip_amount || 0) ||
+      cleanedDrEntries.length !== savedDrCount
     );
     // Saved financials are kept unless a rate input changed, but a trip that was
     // saved without a rate must pick up the rate configured on its route.
@@ -363,6 +379,7 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     );
     const data = {
       ...form,
+      special_trip_amount: Number(form.special_trip_amount) || 0,
       dr_number: cleanedDrEntries[0]?.dr_number || '',
       dr_entries: cleanedDrEntries,
       ...(keepSavedFinancials ? existingFinancials : calculatedFinancials)
@@ -704,6 +721,14 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
             />
           </div>
 
+          {/* Special Trip — amount charged for each DR after the first */}
+          <SpecialTripEditor
+            enabled={form.is_special_trip}
+            amount={form.special_trip_amount}
+            drCount={drEntries.filter(e => (e.dr_number || '').trim()).length}
+            onChange={patch => setForm(p => ({ ...p, ...patch }))}
+          />
+
           {/* FIX 2: Rate Preview UI Panel String-Cleaning Match Implementation */}
           {form.truck_type && form.client_account_id && form.pickup_location && form.delivery_location && form.delivery_code && (() => {
             const client = clients.find(c => c.id === form.client_account_id);
@@ -720,19 +745,31 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
             
             const routeBase = getDirectRouteRate(matchedRoute, form.truck_type);
             const routeBackload = form.is_backload ? routeBase * 0.2 : 0;
+            const formDrCount = drEntries.filter(e => (e.dr_number || '').trim()).length;
+            const savedDrCount = editData?.dr_entries?.length || (editData?.dr_number ? 1 : 0);
+            const routeSpecialTrip = form.is_special_trip
+              ? (Number(form.special_trip_amount) || 0) * Math.max(formDrCount - 1, 0)
+              : 0;
             const rateInputsChanged = editData && (
               ['client_account_id', 'pickup_location', 'delivery_location', 'delivery_code', 'truck_type', 'delivery_date']
                 .some(field => form[field] !== editData[field]) ||
-              Boolean(form.is_backload) !== Boolean(editData.is_backload)
+              Boolean(form.is_backload) !== Boolean(editData.is_backload) ||
+              Boolean(form.is_special_trip) !== Boolean(editData.is_special_trip) ||
+              Number(form.special_trip_amount || 0) !== Number(editData.special_trip_amount || 0) ||
+              formDrCount !== savedDrCount
             );
             const savedGross = Number(editData?.gross_rate || 0);
             const keepSavedFinancials = Boolean(
               editData && !isDuplicate && !rateInputsChanged && savedGross > 0
             );
-            const gross = keepSavedFinancials ? savedGross : routeBase + routeBackload;
+            const gross = keepSavedFinancials ? savedGross : routeBase + routeBackload + routeSpecialTrip;
             const backloadAmount = keepSavedFinancials
               ? Number(editData?.backload_amount || 0)
               : routeBackload;
+            const specialTripTotal = keepSavedFinancials
+              ? Number(editData?.special_trip_total || 0)
+              : routeSpecialTrip;
+            const extraDrCount = keepSavedFinancials ? Math.max(savedDrCount - 1, 0) : Math.max(formDrCount - 1, 0);
             if (!gross) return null;
 
             const breakdownFees = keepSavedFinancials
@@ -770,7 +807,12 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
                 </div>
                 {backloadAmount > 0 && (
                   <p className="text-xs text-blue-600 mt-2">
-                    Backloading 20%: +₱{backloadAmount.toFixed(2)} added to a base gross of ₱{(gross - backloadAmount).toFixed(2)}
+                    Backloading 20%: +₱{backloadAmount.toFixed(2)} added to a base gross of ₱{(gross - backloadAmount - specialTripTotal).toFixed(2)}
+                  </p>
+                )}
+                {specialTripTotal > 0 && (
+                  <p className="text-xs text-blue-600 mt-1">
+                    Special Trip: +₱{specialTripTotal.toFixed(2)} ({extraDrCount} extra DR{extraDrCount === 1 ? '' : 's'} × ₱{(Number(form.special_trip_amount) || 0).toFixed(2)})
                   </p>
                 )}
               </div>

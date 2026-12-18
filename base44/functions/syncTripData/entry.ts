@@ -18,7 +18,13 @@ const getFeeBreakdown = (trip, client, route) => {
   const baseRate = routeRate || Number(trip.gross_rate) || 0;
   // Backload adds 20% on top of the configured route rate
   const backloadAmount = routeRate && trip.is_backload ? routeRate * 0.2 : (Number(trip.backload_amount) || 0);
-  const grossRate = routeRate ? baseRate + backloadAmount : Number(trip.gross_rate) || 0;
+  // Special trip charges the entered amount for every DR after the first
+  const drCount = (trip.dr_entries || []).filter((entry) => (entry.dr_number || '').trim()).length
+    || (trip.dr_number ? 1 : 0);
+  const specialTripTotal = trip.is_special_trip
+    ? (Number(trip.special_trip_amount) || 0) * Math.max(drCount - 1, 0)
+    : 0;
+  const grossRate = routeRate ? baseRate + backloadAmount + specialTripTotal : Number(trip.gross_rate) || 0;
   const pickupFee = (client.pickup_location_fees || []).find((item) =>
     normalize(item.pickup_location) === normalize(trip.pickup_location)
   );
@@ -40,6 +46,7 @@ const getFeeBreakdown = (trip, client, route) => {
   return {
     gross_rate: grossRate,
     backload_amount: backloadAmount,
+    special_trip_total: specialTripTotal,
     tax_deduction: tax,
     hidden_fee: hiddenFee,
     admin_fee: adminFee,

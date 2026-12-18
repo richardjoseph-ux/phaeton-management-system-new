@@ -122,8 +122,9 @@ export default function Payroll() {
     const fs = getFuelSubsidy(trip);
     const fuelSubsidy = fs ? gross * (fs.subsidy_percentage / 100) : 0;
     const backload = trip.backload_amount || 0;
+    const specialTrip = trip.special_trip_total || 0;
     const net = gross - tax - hidden - admin + fuelSubsidy; 
-    return { gross, tax, hidden, admin, fuelSubsidy, backload, net };
+    return { gross, tax, hidden, admin, fuelSubsidy, backload, specialTrip, net };
   };
 
   const displayedTrips = selectedOwner
@@ -145,9 +146,10 @@ export default function Payroll() {
       acc.admin += t.admin;
       acc.fuelSubsidy += t.fuelSubsidy;
       acc.backload += t.backload;
+      acc.specialTrip += t.specialTrip;
       acc.net += t.net;
       return acc;
-    }, { gross: 0, tax: 0, afterTax: 0, hidden: 0, admin: 0, fuelSubsidy: 0, backload: 0, net: 0 });
+    }, { gross: 0, tax: 0, afterTax: 0, hidden: 0, admin: 0, fuelSubsidy: 0, backload: 0, specialTrip: 0, net: 0 });
   }, [displayedTrips]);
 
   const activeCycleIds = activeCycles.map(cycle => cycle.id);
@@ -188,13 +190,14 @@ export default function Payroll() {
       return { ...trip, _fuelSubsidy: t.fuelSubsidy, _netPayroll: t.net };
     });
 
-    // Total Rate excludes the backload so the 20% shows as its own line
+    // Total Rate excludes backload and special trip so each shows as its own line
     const totalBackload = tripTotals.backload;
-    const totalGross = tripTotals.gross - tripTotals.tax - tripTotals.hidden - totalBackload;
+    const totalSpecialTrip = tripTotals.specialTrip;
+    const totalGross = tripTotals.gross - tripTotals.tax - tripTotals.hidden - totalBackload - totalSpecialTrip;
     const totalAdmin = tripTotals.admin;
     const totalCharge = flatInsurance + flatOther;
     const totalFuelSubsidy = tripTotals.fuelSubsidy;
-    const grandTotal = totalGross + totalBackload - totalAdmin - totalCharge + totalReimbursement + totalFuelSubsidy;
+    const grandTotal = totalGross + totalBackload + totalSpecialTrip - totalAdmin - totalCharge + totalReimbursement + totalFuelSubsidy;
 
     const dates = displayedTrips.map(t => t.delivery_date).filter(Boolean).sort();
     const periodStart = dates.length ? dates[0] : null;
@@ -228,6 +231,7 @@ export default function Payroll() {
       totalGross,
       totalTax: 0,
       totalBackload,
+      totalSpecialTrip,
       totalAdmin,
       totalCharge,
       totalReimburse: totalReimbursement,
@@ -416,6 +420,11 @@ export default function Payroll() {
                                 {t.backload > 0 && (
                                   <div className="text-[10px] font-normal text-emerald-600">
                                     Backloading 20% +₱{t.backload.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </div>
+                                )}
+                                {t.specialTrip > 0 && (
+                                  <div className="text-[10px] font-normal text-blue-600">
+                                    Special Trip +₱{t.specialTrip.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </div>
                                 )}
                               </td>

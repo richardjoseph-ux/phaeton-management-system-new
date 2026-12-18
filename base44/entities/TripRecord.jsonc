@@ -104,6 +104,19 @@
       "type": "number",
       "description": "The 20% backload amount added on top of the base route gross rate"
     },
+    "is_special_trip": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether this trip carries a special trip charge"
+    },
+    "special_trip_amount": {
+      "type": "number",
+      "description": "Amount entered for the special trip, charged for each DR beyond the first"
+    },
+    "special_trip_total": {
+      "type": "number",
+      "description": "Special trip amount multiplied by the number of DR entries minus one, added to the gross rate"
+    },
     "gross_rate": {
       "type": "number"
     },
