@@ -68,7 +68,7 @@ export async function generatePayrollPDF(payload) {
     trips = [],
     ownerLabel, plateLabel, cycleNames = [],
     periodStart, periodEnd, billingDate, clientName,
-    totalGross, totalAdmin, totalCharge,
+    totalGross, totalAdmin, totalCharge, totalBackload = 0,
     totalReimburse, totalFuelSubsidy, grandTotal, notes, fileName,
   } = payload;
 
@@ -214,7 +214,7 @@ export async function generatePayrollPDF(payload) {
       trip.truck_type || '—',
       trip.pickup_location || '—',
       trip.delivery_location || '—',
-      peso((trip.gross_rate || 0) - (trip.tax_deduction || 0) - (trip.hidden_fee || 0)),
+      peso((trip.gross_rate || 0) - (trip.tax_deduction || 0) - (trip.hidden_fee || 0) - (trip.backload_amount || 0)),
       trip._fuelSubsidy > 0 ? peso(trip._fuelSubsidy) : '—',
     ], i % 2 === 1);
     rowY += ROW_H;
@@ -243,7 +243,7 @@ export async function generatePayrollPDF(payload) {
   doc.setFontSize(7.8);
   const notesLines = doc.splitTextToSize(notesText, notesW - 12);
   const lineGap = 4.4;
-  const notesH = Math.max(48, 14 + notesLines.length * lineGap + 6);
+  const notesH = Math.max(totalBackload > 0 ? 60 : 56, 14 + notesLines.length * lineGap + 6);
 
   setFill(doc, NAVY_SOFT);
   setDraw(doc, LIGHT, 0.3);
@@ -270,6 +270,7 @@ export async function generatePayrollPDF(payload) {
 
   const rows = [
     ['Total Rate', peso(totalGross)],
+    ...(totalBackload > 0 ? [['Backloading 20%', `+${peso(totalBackload)}`]] : []),
     ['6% Admin Fee', `-${peso(totalAdmin)}`],
     ['Charge / Penalty', `-${peso(totalCharge)}`],
     ['Reimburse', `+${peso(totalReimburse)}`],

@@ -95,6 +95,15 @@
     "billing_cycle_name": {
       "type": "string"
     },
+    "is_backload": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether the trip carries a backload, adding 20% to the route gross rate"
+    },
+    "backload_amount": {
+      "type": "number",
+      "description": "The 20% backload amount added on top of the base route gross rate"
+    },
     "gross_rate": {
       "type": "number"
     },

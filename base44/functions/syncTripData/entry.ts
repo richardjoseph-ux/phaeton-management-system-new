@@ -14,7 +14,11 @@ const loadAll = async (entity, sort) => {
 };
 
 const getFeeBreakdown = (trip, client, route) => {
-  const grossRate = Number(route?.rates?.[trip.truck_type]) || Number(trip.gross_rate) || 0;
+  const routeRate = Number(route?.rates?.[trip.truck_type]) || 0;
+  const baseRate = routeRate || Number(trip.gross_rate) || 0;
+  // Backload adds 20% on top of the configured route rate
+  const backloadAmount = routeRate && trip.is_backload ? routeRate * 0.2 : (Number(trip.backload_amount) || 0);
+  const grossRate = routeRate ? baseRate + backloadAmount : Number(trip.gross_rate) || 0;
   const pickupFee = (client.pickup_location_fees || []).find((item) =>
     normalize(item.pickup_location) === normalize(trip.pickup_location)
   );
@@ -35,6 +39,7 @@ const getFeeBreakdown = (trip, client, route) => {
   const adminFee = afterTax * 0.06;
   return {
     gross_rate: grossRate,
+    backload_amount: backloadAmount,
     tax_deduction: tax,
     hidden_fee: hiddenFee,
     admin_fee: adminFee,

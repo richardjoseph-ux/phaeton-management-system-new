@@ -121,8 +121,9 @@ export default function Payroll() {
     const admin = trip.admin_fee || 0;
     const fs = getFuelSubsidy(trip);
     const fuelSubsidy = fs ? gross * (fs.subsidy_percentage / 100) : 0;
+    const backload = trip.backload_amount || 0;
     const net = gross - tax - hidden - admin + fuelSubsidy; 
-    return { gross, tax, hidden, admin, fuelSubsidy, net };
+    return { gross, tax, hidden, admin, fuelSubsidy, backload, net };
   };
 
   const displayedTrips = selectedOwner
@@ -143,9 +144,10 @@ export default function Payroll() {
       acc.hidden += t.hidden;
       acc.admin += t.admin;
       acc.fuelSubsidy += t.fuelSubsidy;
+      acc.backload += t.backload;
       acc.net += t.net;
       return acc;
-    }, { gross: 0, tax: 0, afterTax: 0, hidden: 0, admin: 0, fuelSubsidy: 0, net: 0 });
+    }, { gross: 0, tax: 0, afterTax: 0, hidden: 0, admin: 0, fuelSubsidy: 0, backload: 0, net: 0 });
   }, [displayedTrips]);
 
   const activeCycleIds = activeCycles.map(cycle => cycle.id);
@@ -186,11 +188,13 @@ export default function Payroll() {
       return { ...trip, _fuelSubsidy: t.fuelSubsidy, _netPayroll: t.net };
     });
 
-    const totalGross = tripTotals.gross - tripTotals.tax - tripTotals.hidden;
+    // Total Rate excludes the backload so the 20% shows as its own line
+    const totalBackload = tripTotals.backload;
+    const totalGross = tripTotals.gross - tripTotals.tax - tripTotals.hidden - totalBackload;
     const totalAdmin = tripTotals.admin;
     const totalCharge = flatInsurance + flatOther;
     const totalFuelSubsidy = tripTotals.fuelSubsidy;
-    const grandTotal = totalGross - totalAdmin - totalCharge + totalReimbursement + totalFuelSubsidy;
+    const grandTotal = totalGross + totalBackload - totalAdmin - totalCharge + totalReimbursement + totalFuelSubsidy;
 
     const dates = displayedTrips.map(t => t.delivery_date).filter(Boolean).sort();
     const periodStart = dates.length ? dates[0] : null;
@@ -223,6 +227,7 @@ export default function Payroll() {
       clientName,
       totalGross,
       totalTax: 0,
+      totalBackload,
       totalAdmin,
       totalCharge,
       totalReimburse: totalReimbursement,
@@ -406,7 +411,14 @@ export default function Payroll() {
                               </td>
                               <td className="px-3 py-3 font-mono text-xs whitespace-nowrap">{trip.delivery_code}</td>
                               <td className="px-3 py-3 text-sm whitespace-nowrap">{formatDateDisplay(trip.delivery_date)}</td>
-                              <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">₱{t.gross.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                              <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">
+                                ₱{t.gross.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {t.backload > 0 && (
+                                  <div className="text-[10px] font-normal text-emerald-600">
+                                    Backloading 20% +₱{t.backload.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </div>
+                                )}
+                              </td>
                               <td className="px-3 py-3 text-right text-red-600 whitespace-nowrap">-₱{t.tax.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                               <td className="px-3 py-3 text-right font-semibold text-blue-700 whitespace-nowrap">₱{(t.gross - t.tax).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                               <td className="px-3 py-3 text-right text-orange-600 whitespace-nowrap">-₱{t.hidden.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
