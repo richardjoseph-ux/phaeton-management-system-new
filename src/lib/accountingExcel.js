@@ -64,11 +64,11 @@ function statementRows({ cycle, client, trips, lineItems = [], soaDate, periodCo
   );
   lineItems.forEach(({ trip, dr, first }) => {
     if (!includeDr) {
-      const route = `${trip.delivery_location || '—'} → ${trip.delivery_code || '—'}${trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
+      const route = `${trip.pickup_location || '—'} → ${trip.delivery_location || '—'} + ${trip.delivery_code || '—'}${trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
       rows.push([formatDateDisplay(trip.delivery_date), route, trip.truck_type || '—', money(trip.gross_rate)]);
       return;
     }
-    const route = `${drRouteLabel(dr)}${first && trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
+    const route = `${drRouteLabel(dr, trip.pickup_location)}${first && trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
     rows.push([
       first ? formatDateDisplay(trip.delivery_date) : '',
       dr.dr_number || '—',
@@ -130,7 +130,7 @@ export function exportSummaryExcel({ cycles, trips, client, soaDate, periodCover
     first ? formatDateDisplay(trip.delivery_date) : '',
     first ? trip._cycle_name || '—' : '',
     dr.dr_number || '—',
-    drRouteLabel(dr),
+    drRouteLabel(dr, trip.pickup_location),
     first ? money(trip.gross_rate) : '',
   ]));
   rows.push(['NOTHING FOLLOWS'], []);

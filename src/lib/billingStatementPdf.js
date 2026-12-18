@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { formatDateDisplay, formatAmount } from '@/lib/dateUtils';
-import { getDrRows } from '@/lib/drEntries';
+import { getDrRows, drRouteLabel } from '@/lib/drEntries';
 
 export const LOGO_URL = 'https://media.base44.com/images/public/6a2682ee2374bcbebfc01176/777bec924_LOGOMAIN.png';
 
@@ -245,7 +245,7 @@ export async function generateBillingStatementPDF({ cycle, client, trips = [], s
   let rowY = drawHeader(tableTop);
 
   const drawTripRow = ({ trip, dr, first }) => {
-    const route = `${dr.delivery_location || ''} -> ${dr.delivery_code || ''}${first && trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
+    const route = `${drRouteLabel(dr, trip.pickup_location)}${first && trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
     const routeLines = doc.splitTextToSize(route, routeMaxW);
     const drLines = doc.splitTextToSize(dr.dr_number || '—', drMaxW);
     const thisH = Math.max(rowH, routeLines.length * 4 + 2.5, drLines.length * 4 + 2.5);

@@ -21,8 +21,12 @@ export function getDrRows(trip, routes = []) {
   });
 }
 
-export function drRouteLabel(dr) {
+// "Pickup → Delivery location + Delivery code"
+export function drRouteLabel(dr, pickupLocation = '') {
   if (!dr) return '—';
-  const location = dr.delivery_location || '—';
-  return dr.delivery_code ? `${location} → ${dr.delivery_code}` : location;
+  const location = (dr.delivery_location || '').trim();
+  const code = (dr.delivery_code || '').trim();
+  const destination = location && code ? `${location} + ${code}` : location || code || '—';
+  const pickup = (pickupLocation || '').trim();
+  return pickup ? `${pickup} → ${destination}` : destination;
 }

@@ -238,7 +238,7 @@ export default function BillingStatementPDFSummary() {
                       <td className="px-4 py-2.5 text-sm whitespace-nowrap">{index === 0 ? formatDateDisplay(trip.delivery_date) : ''}</td>
                       <td className="px-4 py-2.5 text-sm text-muted-foreground">{index === 0 ? trip._cycle_name : ''}</td>
                       <td className="px-4 py-2.5 text-sm text-muted-foreground whitespace-nowrap">{dr.dr_number || '—'}</td>
-                      <td className="px-4 py-2.5 text-sm text-muted-foreground">{drRouteLabel(dr)}</td>
+                      <td className="px-4 py-2.5 text-sm text-muted-foreground">{drRouteLabel(dr, trip.pickup_location)}</td>
                       <td className="px-4 py-2.5 text-right font-semibold text-primary whitespace-nowrap">
                         {index === 0 ? `₱${formatAmount(trip.gross_rate || 0)}` : ''}
                       </td>

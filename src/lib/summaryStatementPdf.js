@@ -225,7 +225,7 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
   let rowY = drawHeader(tableTop);
 
   const drawTripRow = ({ trip, dr, first }) => {
-    const route = drRouteLabel(dr);
+    const route = drRouteLabel(dr, trip.pickup_location);
     const routeLines = doc.splitTextToSize(route, routeMaxW);
     const bsLines = doc.splitTextToSize(trip._cycle_name, bsMaxW);
     const drLines = doc.splitTextToSize(dr.dr_number || '—', colDR - 4);
