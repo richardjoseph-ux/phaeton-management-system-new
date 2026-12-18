@@ -21,6 +21,14 @@ export function getDrRows(trip, routes = []) {
   });
 }
 
+// "Delivery location (Delivery code)"
+export function deliveryWithCode(location, code) {
+  const loc = (location || '').trim();
+  const cd = (code || '').trim();
+  if (loc && cd) return `${loc} (${cd})`;
+  return loc || cd || '—';
+}
+
 // "Pickup → Delivery location (Delivery code)"
 export function drRouteLabel(dr, pickupLocation = '') {
   if (!dr) return '—';
