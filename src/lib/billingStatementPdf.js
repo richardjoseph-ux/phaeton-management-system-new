@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { formatDateDisplay, formatAmount } from '@/lib/dateUtils';
+import { getDrRows } from '@/lib/drEntries';
 
 export const LOGO_URL = 'https://media.base44.com/images/public/6a2682ee2374bcbebfc01176/777bec924_LOGOMAIN.png';
 
@@ -192,15 +193,29 @@ export async function generateBillingStatementPDF({ cycle, client, trips = [], s
   solidLine(doc, y, mL, mR);
   y += 5;
 
-  const colDate = 29;
-  const colRoute = 89;
+  const colDate = 25;
+  const colDR = 24;
   const colTruck = 29;
   const colAmount = 33;
-  const colXs = [mL, mL + colDate, mL + colDate + colRoute, mL + colDate + colRoute + colTruck, mR];
+  const colRoute = contentW - colDate - colDR - colTruck - colAmount;
+  const colXs = [
+    mL,
+    mL + colDate,
+    mL + colDate + colDR,
+    mL + colDate + colDR + colRoute,
+    mL + colDate + colDR + colRoute + colTruck,
+    mR,
+  ];
   const rowH = 6;
   const bottomLimit = PAGE.h - PAGE.margin - 40;
 
   const routeMaxW = colRoute - 4;
+  const drMaxW = colDR - 4;
+
+  // One row per DR entry; the trip's rate and truck type print once on its first row.
+  const lineItems = trips.flatMap(trip =>
+    getDrRows(trip, client?.routes).map((dr, index) => ({ trip, dr, first: index === 0 }))
+  );
 
   const drawHeader = (topY) => {
     doc.setFillColor(MUTED_BG.r, MUTED_BG.g, MUTED_BG.b);
@@ -209,12 +224,13 @@ export async function generateBillingStatementPDF({ cycle, client, trips = [], s
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.text('DATE', colXs[0] + 2, topY + 4);
-    doc.text('ROUTE', colXs[1] + 2, topY + 4);
-    doc.text('TRUCK TYPE', colXs[2] + 2, topY + 4);
-    doc.text('AMOUNT', colXs[3] + 2, topY + 4);
+    doc.text('DR NO.', colXs[1] + 2, topY + 4);
+    doc.text('ROUTE', colXs[2] + 2, topY + 4);
+    doc.text('TRUCK TYPE', colXs[3] + 2, topY + 4);
+    doc.text('AMOUNT', colXs[4] + 2, topY + 4);
     doc.setDrawColor(LIGHT_BORDER.r, LIGHT_BORDER.g, LIGHT_BORDER.b);
     doc.setLineWidth(0.2);
-    doc.line(colXs[0], topY + rowH, colXs[3], topY + rowH);
+    doc.line(colXs[0], topY + rowH, colXs[5], topY + rowH);
     return topY + rowH;
     };
 
@@ -228,10 +244,11 @@ export async function generateBillingStatementPDF({ cycle, client, trips = [], s
   let tableTop = y;
   let rowY = drawHeader(tableTop);
 
-  const drawTripRow = (trip) => {
-    const route = `${trip.delivery_location || ''} -> ${trip.delivery_code || ''}${trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
+  const drawTripRow = ({ trip, dr, first }) => {
+    const route = `${dr.delivery_location || ''} -> ${dr.delivery_code || ''}${first && trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
     const routeLines = doc.splitTextToSize(route, routeMaxW);
-    const thisH = Math.max(rowH, routeLines.length * 4 + 2.5);
+    const drLines = doc.splitTextToSize(dr.dr_number || '—', drMaxW);
+    const thisH = Math.max(rowH, routeLines.length * 4 + 2.5, drLines.length * 4 + 2.5);
     if (rowY + thisH > bottomLimit) {
       drawBorders(tableTop, rowY);
       doc.addPage();
@@ -243,17 +260,18 @@ export async function generateBillingStatementPDF({ cycle, client, trips = [], s
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     const baseY = rowY + 4;
-    doc.text(doc.splitTextToSize(formatDateDisplay(trip.delivery_date), colDate - 4), colXs[0] + 2, baseY);
-    doc.text(routeLines, colXs[1] + 2, baseY);
-    doc.text(trip.truck_type || '—', colXs[2] + 2, baseY);
-    doc.text(`P${formatAmount(trip.gross_rate || 0)}`, colXs[3] + 2, baseY);
+    doc.text(first ? formatDateDisplay(trip.delivery_date) : '', colXs[0] + 2, baseY);
+    doc.text(drLines, colXs[1] + 2, baseY);
+    doc.text(routeLines, colXs[2] + 2, baseY);
+    doc.text(first ? (trip.truck_type || '—') : '', colXs[3] + 2, baseY);
+    doc.text(first ? `P${formatAmount(trip.gross_rate || 0)}` : '', colXs[4] + 2, baseY);
     doc.setDrawColor(240, 240, 240);
     doc.setLineWidth(0.1);
-    doc.line(colXs[0], rowY, colXs[3], rowY);
+    doc.line(colXs[0], rowY, colXs[5], rowY);
     rowY += thisH;
     };
 
-  trips.forEach(drawTripRow);
+  lineItems.forEach(drawTripRow);
 
   // NOTHING FOLLOWS
   if (rowY + rowH > bottomLimit) {
@@ -266,13 +284,14 @@ export async function generateBillingStatementPDF({ cycle, client, trips = [], s
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text('NOTHING FOLLOWS', colXs[1] + 2, rowY + 4);
+  doc.text('NOTHING FOLLOWS', colXs[2] + 2, rowY + 4);
   doc.text('---', colXs[0] + 2, rowY + 4);
-  doc.text('---', colXs[2] + 2, rowY + 4);
+  doc.text('---', colXs[1] + 2, rowY + 4);
   doc.text('---', colXs[3] + 2, rowY + 4);
+  doc.text('---', colXs[4] + 2, rowY + 4);
   doc.setDrawColor(240, 240, 240);
   doc.setLineWidth(0.1);
-  doc.line(colXs[0], rowY, colXs[3], rowY);
+  doc.line(colXs[0], rowY, colXs[5], rowY);
   rowY += rowH;
 
   drawBorders(tableTop, rowY);

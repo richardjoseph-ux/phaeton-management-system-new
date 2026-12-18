@@ -11,6 +11,7 @@ import { useAppData } from '@/lib/AppDataContext';
 import { formatDateDisplay, formatAmount } from '@/lib/dateUtils';
 import { generateSummaryStatementPDF, LOGO_URL } from '@/lib/summaryStatementPdf';
 import { exportSummaryExcel } from '@/lib/accountingExcel';
+import { getDrRows, drRouteLabel } from '@/lib/drEntries';
 
 const COMPANY = {
   name: 'Phaeton Trucking Services',
@@ -230,15 +231,20 @@ export default function BillingStatementPDFSummary() {
                 </tr>
               </thead>
               <tbody>
-                {allTrips.map(trip => (
-                  <tr key={trip.id} className="border-b last:border-0">
-                    <td className="px-4 py-2.5 text-sm whitespace-nowrap">{formatDateDisplay(trip.delivery_date)}</td>
-                    <td className="px-4 py-2.5 text-sm text-muted-foreground">{trip._cycle_name}</td>
-                    <td className="px-4 py-2.5 text-sm text-muted-foreground whitespace-nowrap">{trip.dr_number || '—'}</td>
-                    <td className="px-4 py-2.5 text-sm text-muted-foreground">{trip.pickup_location || '—'}</td>
-                    <td className="px-4 py-2.5 text-right font-semibold text-primary whitespace-nowrap">₱{formatAmount(trip.gross_rate || 0)}</td>
-                  </tr>
-                ))}
+                {allTrips.map(trip => {
+                  const drRows = getDrRows(trip, selectedClient?.routes);
+                  return drRows.map((dr, index) => (
+                    <tr key={`${trip.id}-${index}`} className="border-b">
+                      <td className="px-4 py-2.5 text-sm whitespace-nowrap">{index === 0 ? formatDateDisplay(trip.delivery_date) : ''}</td>
+                      <td className="px-4 py-2.5 text-sm text-muted-foreground">{index === 0 ? trip._cycle_name : ''}</td>
+                      <td className="px-4 py-2.5 text-sm text-muted-foreground whitespace-nowrap">{dr.dr_number || '—'}</td>
+                      <td className="px-4 py-2.5 text-sm text-muted-foreground">{drRouteLabel(dr)}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-primary whitespace-nowrap">
+                        {index === 0 ? `₱${formatAmount(trip.gross_rate || 0)}` : ''}
+                      </td>
+                    </tr>
+                  ));
+                })}
                 <tr className="bg-slate-50 italic">
                   <td className="px-4 py-2.5 text-xs text-muted-foreground">—</td>
                   <td className="px-4 py-2.5 text-xs text-muted-foreground">—</td>

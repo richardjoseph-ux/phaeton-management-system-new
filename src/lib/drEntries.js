@@ -1,0 +1,27 @@
+// One display row per DR entry, each carrying the delivery location its own
+// delivery code maps to (through the client's route configuration).
+// Trips saved before multi-DR support fall back to their single DR fields.
+export function getDrRows(trip, routes = []) {
+  const entries = (trip?.dr_entries || []).filter(e => e?.dr_number || e?.delivery_code);
+  const list = entries.length
+    ? entries
+    : [{ dr_number: trip?.dr_number || '', delivery_code: trip?.delivery_code || '' }];
+
+  return list.map(entry => {
+    const code = (entry.delivery_code || '').trim();
+    const match = code
+      ? (routes || []).find(r => (r?.delivery_code || '').trim().toLowerCase() === code.toLowerCase())
+      : null;
+    return {
+      dr_number: (entry.dr_number || '').trim(),
+      delivery_code: code,
+      delivery_location: (match?.delivery_location || trip?.delivery_location || '').trim(),
+    };
+  });
+}
+
+export function drRouteLabel(dr) {
+  if (!dr) return '—';
+  const location = dr.delivery_location || '—';
+  return dr.delivery_code ? `${location} → ${dr.delivery_code}` : location;
+}

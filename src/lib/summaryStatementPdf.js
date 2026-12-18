@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { formatDateDisplay, formatAmount } from '@/lib/dateUtils';
+import { getDrRows, drRouteLabel } from '@/lib/drEntries';
 
 export const LOGO_URL = 'https://media.base44.com/images/public/6a2682ee2374bcbebfc01176/777bec924_LOGOMAIN.png';
 
@@ -191,6 +192,11 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
   const routeMaxW = colRoute - 4;
   const bsMaxW = colBS - 4;
 
+  // One row per DR entry; the trip's amount prints once on its first row.
+  const lineItems = allTrips.flatMap(trip =>
+    getDrRows(trip, client?.routes).map((dr, index) => ({ trip, dr, first: index === 0 }))
+  );
+
   const drawHeader = (topY) => {
     doc.setFillColor(MUTED_BG.r, MUTED_BG.g, MUTED_BG.b);
     doc.rect(mL, topY, contentW, rowH, 'F');
@@ -218,11 +224,12 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
   let tableTop = y;
   let rowY = drawHeader(tableTop);
 
-  const drawTripRow = (trip) => {
-    const route = trip.pickup_location || '—';
+  const drawTripRow = ({ trip, dr, first }) => {
+    const route = drRouteLabel(dr);
     const routeLines = doc.splitTextToSize(route, routeMaxW);
     const bsLines = doc.splitTextToSize(trip._cycle_name, bsMaxW);
-    const thisH = Math.max(rowH, routeLines.length * 4 + 2.5, bsLines.length * 4 + 2.5);
+    const drLines = doc.splitTextToSize(dr.dr_number || '—', colDR - 4);
+    const thisH = Math.max(rowH, routeLines.length * 4 + 2.5, bsLines.length * 4 + 2.5, drLines.length * 4 + 2.5);
     if (rowY + thisH > bottomLimit) {
       drawBorders(tableTop, rowY);
       doc.addPage();
@@ -234,18 +241,18 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     const baseY = rowY + 4;
-    doc.text(doc.splitTextToSize(formatDateDisplay(trip.delivery_date), colDate - 4), colXs[0] + 2, baseY);
-    doc.text(bsLines, colXs[1] + 2, baseY);
-    doc.text(doc.splitTextToSize(trip.dr_number || '—', colDR - 4), colXs[2] + 2, baseY);
+    doc.text(first ? formatDateDisplay(trip.delivery_date) : '', colXs[0] + 2, baseY);
+    doc.text(first ? bsLines : '', colXs[1] + 2, baseY);
+    doc.text(drLines, colXs[2] + 2, baseY);
     doc.text(routeLines, colXs[3] + 2, baseY);
-    doc.text(`P${formatAmount(trip.gross_rate || 0)}`, colXs[4] + 2, baseY);
+    doc.text(first ? `P${formatAmount(trip.gross_rate || 0)}` : '', colXs[4] + 2, baseY);
     doc.setDrawColor(240, 240, 240);
     doc.setLineWidth(0.1);
     doc.line(colXs[0], rowY, colXs[5], rowY);
     rowY += thisH;
   };
 
-  allTrips.forEach(drawTripRow);
+  lineItems.forEach(drawTripRow);
 
   // NOTHING FOLLOWS
   if (rowY + rowH > bottomLimit) {
