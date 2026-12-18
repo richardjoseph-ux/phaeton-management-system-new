@@ -9,13 +9,14 @@ export function getDrRows(trip, routes = []) {
 
   return list.map(entry => {
     const code = (entry.delivery_code || '').trim();
+    const savedLocation = (entry.delivery_location || '').trim();
     const match = code
       ? (routes || []).find(r => (r?.delivery_code || '').trim().toLowerCase() === code.toLowerCase())
       : null;
     return {
       dr_number: (entry.dr_number || '').trim(),
       delivery_code: code,
-      delivery_location: (match?.delivery_location || trip?.delivery_location || '').trim(),
+      delivery_location: (savedLocation || match?.delivery_location || trip?.delivery_location || '').trim(),
     };
   });
 }

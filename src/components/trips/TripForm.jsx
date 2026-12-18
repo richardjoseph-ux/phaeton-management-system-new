@@ -22,7 +22,7 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     particular: '', waybill_number: '',
     billing_cycle_id: '', billing_cycle_name: ''
   });
-  const [drEntries, setDrEntries] = useState([{ dr_number: '', delivery_code: '' }]);
+  const [drEntries, setDrEntries] = useState([{ dr_number: '', delivery_location: '', delivery_code: '' }]);
   const [saving, setSaving] = useState(false);
   const [pickupOpen, setPickupOpen] = useState(false);
   const [deliveryOpen, setDeliveryOpen] = useState(false);
@@ -123,10 +123,18 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     }
 
     const savedEntries = editData?.dr_entries?.length
-      ? editData.dr_entries.map(e => ({ dr_number: e.dr_number || '', delivery_code: e.delivery_code || '' }))
+      ? editData.dr_entries.map(e => ({
+          dr_number: e.dr_number || '',
+          delivery_location: e.delivery_location || editData.delivery_location || '',
+          delivery_code: e.delivery_code || '',
+        }))
       : (editData?.dr_number || editData?.delivery_code)
-        ? [{ dr_number: editData?.dr_number || '', delivery_code: editData?.delivery_code || '' }]
-        : [{ dr_number: '', delivery_code: '' }];
+        ? [{
+            dr_number: editData?.dr_number || '',
+            delivery_location: editData?.delivery_location || '',
+            delivery_code: editData?.delivery_code || '',
+          }]
+        : [{ dr_number: '', delivery_location: '', delivery_code: '' }];
     setDrEntries(savedEntries);
   }, [editData, open]);
 
@@ -230,7 +238,11 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
   const handleSave = async () => {
     setSaving(true);
     const cleanedDrEntries = drEntries
-      .map(e => ({ dr_number: (e.dr_number || '').trim(), delivery_code: (e.delivery_code || '').trim() }))
+      .map(e => ({
+        dr_number: (e.dr_number || '').trim(),
+        delivery_location: (e.delivery_location || '').trim(),
+        delivery_code: (e.delivery_code || '').trim(),
+      }))
       .filter(e => e.dr_number);
 
     if (!editData || isDuplicate) {
@@ -635,8 +647,8 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
           <DrEntriesEditor
             entries={drEntries}
             onChange={setDrEntries}
-            codeOptions={codesForDelivery}
-            disabled={!form.delivery_location}
+            routeOptions={routesForPickup}
+            disabled={!form.pickup_location}
           />
 
           {/* FIX 2: Rate Preview UI Panel String-Cleaning Match Implementation */}

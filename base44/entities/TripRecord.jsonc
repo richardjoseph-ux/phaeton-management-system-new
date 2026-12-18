@@ -66,12 +66,16 @@
     },
     "dr_entries": {
       "type": "array",
-      "description": "All DR numbers carried by this trip, each with its own delivery code",
+      "description": "All DR numbers carried by this trip, each with its own delivery location and delivery code",
       "items": {
         "type": "object",
         "properties": {
           "dr_number": {
             "type": "string"
+          },
+          "delivery_location": {
+            "type": "string",
+            "description": "Delivery location for this DR, taken from the client's configured routes"
           },
           "delivery_code": {
             "type": "string"
