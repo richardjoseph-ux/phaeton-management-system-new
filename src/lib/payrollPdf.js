@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { formatDateDisplay, formatAmount } from '@/lib/dateUtils';
-import { deliveryWithCode } from '@/lib/drEntries';
+import { deliveryWithCode, getDrRows } from '@/lib/drEntries';
 
 const COMPANY = {
   name: 'Phaeton Trucking Services',
@@ -250,7 +250,7 @@ export async function generatePayrollPDF(payload) {
     rowY += drawRow(rowY, [
       i + 1,
       formatDateDisplay(trip.delivery_date),
-      trip.dr_number || '—',
+      getDrRows(trip).map(d => d.dr_number).filter(Boolean).join(', ') || '—',
       trip.truck_type || '—',
       trip.pickup_location || '—',
       deliveryWithCode(trip.delivery_location, trip.delivery_code),

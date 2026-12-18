@@ -219,7 +219,10 @@ export default function Payroll() {
       if ((r.reimbursement_amount || 0) > 0) noteParts.push(`+P${formatAmount(r.reimbursement_amount)} (${r.notes || r.reimbursement_type || 'reimbursement'})`);
     });
     const backloadTrips = displayedTrips.filter(t => t.is_backload || (t.backload_amount || 0) > 0).length;
-    const extraDrops = displayedTrips.reduce((sum, t) => sum + specialTripExtraDrops(t), 0);
+    // Extra drops only belong to trips actually charged for a special trip
+    const extraDrops = displayedTrips
+      .filter(t => t.is_special_trip || (t.special_trip_total || 0) > 0)
+      .reduce((sum, t) => sum + specialTripExtraDrops(t), 0);
     if (backloadTrips > 0) noteParts.push(`Backload on ${backloadTrips} trip${backloadTrips === 1 ? '' : 's'}`);
     if (extraDrops > 0) noteParts.push(`${extraDrops} extra drop${extraDrops === 1 ? '' : 's'}`);
 
