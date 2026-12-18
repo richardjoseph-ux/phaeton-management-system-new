@@ -10,6 +10,7 @@ import ExcelImportExport from '@/components/ui/ExcelImportExport';
 import { useAuth } from '@/lib/AuthContext';
 import { useAppData } from '@/lib/AppDataContext';
 import { formatDateDisplay } from '@/lib/dateUtils';
+import { deliveryWithCode } from '@/lib/drEntries';
 import * as XLSX from 'xlsx';
 
 export default function TripEncoding() {
@@ -141,8 +142,7 @@ export default function TripEncoding() {
         truck_type: t.truck_type, 
         client_name: t.client_name,
         pickup_location: t.pickup_location,
-        delivery_location: t.delivery_location,
-        delivery_code: t.delivery_code,
+        delivery_location: deliveryWithCode(t.delivery_location, t.delivery_code),
         particular: t.particular,
         dr_number: t.dr_number,
         waybill_number: t.waybill_number,
@@ -227,8 +227,14 @@ export default function TripEncoding() {
           const client = allClients.find(c => c.client_name?.toLowerCase() === item.client_name?.toLowerCase());
           const cycle = allBillingCycles.find(b => b.cycle_name === item.billing_cycle_name);
           
+          // Exported delivery reads "Location (Code)" — split the code back out
+          const combined = String(item.delivery_location || '');
+          const codeMatch = combined.match(/^(.*)\s\(([^()]*)\)$/);
+
           return {
             ...item,
+            delivery_location: codeMatch ? codeMatch[1].trim() : combined,
+            delivery_code: item.delivery_code || (codeMatch ? codeMatch[2].trim() : null),
             delivery_date: formattedDate,
             client_account_id: client ? client.id : null,
             billing_cycle_id: cycle ? cycle.id : null,

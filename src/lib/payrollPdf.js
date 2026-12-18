@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { formatDateDisplay, formatAmount } from '@/lib/dateUtils';
+import { deliveryWithCode } from '@/lib/drEntries';
 
 const COMPANY = {
   name: 'Phaeton Trucking Services',
@@ -252,7 +253,7 @@ export async function generatePayrollPDF(payload) {
       trip.dr_number || '—',
       trip.truck_type || '—',
       trip.pickup_location || '—',
-      trip.delivery_location || '—',
+      deliveryWithCode(trip.delivery_location, trip.delivery_code),
       peso((trip.gross_rate || 0) - (trip.tax_deduction || 0) - (trip.hidden_fee || 0) - (trip.backload_amount || 0) - (trip.special_trip_total || 0)),
       trip._fuelSubsidy > 0 ? peso(trip._fuelSubsidy) : '—',
     ], i % 2 === 1);
