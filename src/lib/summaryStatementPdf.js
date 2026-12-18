@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import { formatDateDisplay, formatAmount } from '@/lib/dateUtils';
 import { getDrRows, drRouteLabel } from '@/lib/drEntries';
+import { tripAdjustmentLines } from '@/lib/tripAdjustments';
 
 export const LOGO_URL = 'https://media.base44.com/images/public/6a2682ee2374bcbebfc01176/777bec924_LOGOMAIN.png';
 
@@ -195,7 +196,7 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
   const colDate = 28;
   const colBS = 33;
   const colDR = 25;
-  const colAmount = 28;
+  const colAmount = 34;
   const colRoute = contentW - colDate - colBS - colDR - colAmount;
   const colXs = [mL, mL + colDate, mL + colDate + colBS, mL + colDate + colBS + colDR, mL + colDate + colBS + colDR + colRoute, mR];
   const rowH = 6;
@@ -240,7 +241,8 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
     const routeLines = doc.splitTextToSize(route, routeMaxW);
     const bsLines = doc.splitTextToSize(pdfText(trip._cycle_name), bsMaxW);
     const drLines = doc.splitTextToSize(pdfText(dr.dr_number) || '-', colDR - 5);
-    const thisH = Math.max(rowH, routeLines.length * 4 + 2.5, bsLines.length * 4 + 2.5, drLines.length * 4 + 2.5);
+    const adjLines = first ? tripAdjustmentLines(trip) : [];
+    const thisH = Math.max(rowH, routeLines.length * 4 + 2.5, bsLines.length * 4 + 2.5, drLines.length * 4 + 2.5, 6 + adjLines.length * 3.2);
     if (rowY + thisH > bottomLimit) {
       drawBorders(tableTop, rowY);
       doc.addPage();
@@ -257,6 +259,11 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
     doc.text(drLines, colXs[2] + 2, baseY);
     doc.text(routeLines, colXs[3] + 2, baseY);
     doc.text(first ? `P${formatAmount(trip.gross_rate || 0)}` : '', colXs[4] + 2, baseY);
+    if (adjLines.length) {
+      doc.setFontSize(6);
+      adjLines.forEach((line, i) => doc.text(line, colXs[4] + 2, baseY + 4 + i * 3.2));
+      doc.setFontSize(8);
+    }
     doc.setDrawColor(240, 240, 240);
     doc.setLineWidth(0.1);
     doc.line(colXs[0], rowY, colXs[5], rowY);

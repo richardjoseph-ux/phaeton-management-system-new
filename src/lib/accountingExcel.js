@@ -44,7 +44,7 @@ function headerMerges(columns) {
 }
 
 function statementRows({ cycle, client, trips, lineItems = [], soaDate, periodCovered, serviceLabel, includeDr, applyTax = true }) {
-  const columns = includeDr ? 5 : 4;
+  const columns = includeDr ? 7 : 6;
   const rows = companyHeader(columns, 'BILLING STATEMENT / STATEMENT OF ACCOUNT');
   const infoRows = includeDr
     ? [
@@ -60,12 +60,21 @@ function statementRows({ cycle, client, trips, lineItems = [], soaDate, periodCo
     [], ['BILL TO'], [client?.client_name || '—'], [client?.address || '—'], [`TIN: ${client?.tin || '—'}`],
     [`${serviceLabel}: ${[...new Set(trips.map(t => t.pickup_location).filter(Boolean))].join(', ') || '—'}`], [],
     ['DESCRIPTION OF SERVICES RENDERED'],
-    includeDr ? ['Date', 'DR No.', 'Route', 'Truck Type', 'Amount'] : ['Date', 'Route', 'Truck Type', 'Amount'],
+    includeDr
+      ? ['Date', 'DR No.', 'Route', 'Truck Type', 'Amount', 'Backload', 'Special Trip']
+      : ['Date', 'Route', 'Truck Type', 'Amount', 'Backload', 'Special Trip'],
   );
   lineItems.forEach(({ trip, dr, first }) => {
     if (!includeDr) {
       const route = `${trip.pickup_location || '—'} → ${trip.delivery_location || '—'}${trip.delivery_code ? ` (${trip.delivery_code})` : ''}${trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
-      rows.push([formatDateDisplay(trip.delivery_date), route, trip.truck_type || '—', money(trip.gross_rate)]);
+      rows.push([
+        formatDateDisplay(trip.delivery_date),
+        route,
+        trip.truck_type || '—',
+        money(trip.gross_rate),
+        money(trip.backload_amount),
+        money(trip.special_trip_total),
+      ]);
       return;
     }
     const route = `${drRouteLabel(dr, trip.pickup_location)}${first && trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}`;
@@ -75,6 +84,8 @@ function statementRows({ cycle, client, trips, lineItems = [], soaDate, periodCo
       route,
       trip.truck_type || '—',
       first ? money(trip.gross_rate) : '',
+      first ? money(trip.backload_amount) : '',
+      first ? money(trip.special_trip_total) : '',
     ]);
   });
   const gross = trips.reduce((sum, trip) => sum + money(trip.gross_rate), 0);
@@ -90,7 +101,7 @@ function statementRows({ cycle, client, trips, lineItems = [], soaDate, periodCo
 }
 
 export function exportStatementExcel({ title, cycle, client, trips, soaDate, periodCovered, serviceLabel, includeDr, applyTax = true }) {
-  const columns = includeDr ? 5 : 4;
+  const columns = includeDr ? 7 : 6;
   const lineItems = includeDr
     ? trips.flatMap(trip => getDrRows(trip, client?.routes).map((dr, index) => ({ trip, dr, first: index === 0 })))
     : trips.map(trip => ({ trip, dr: null, first: true }));
@@ -116,13 +127,13 @@ export function exportStatementExcel({ title, cycle, client, trips, soaDate, per
     { s: { r: totalsStart + 2, c: 0 }, e: { r: totalsStart + 2, c: columns - 2 } },
     { s: { r: totalsStart + 3, c: 0 }, e: { r: totalsStart + 3, c: columns - 2 } },
   ];
-  makeSheet(rows, columns, includeDr ? [22, 18, 48, 18, 18] : [22, 52, 18, 18], merges, `${title.includes('Delivery') ? 'TopSheet_Delivery' : 'TopSheet_Shuttle'}_${safeName(cycle?.cycle_name)}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  makeSheet(rows, columns, includeDr ? [22, 18, 48, 18, 18, 16, 16] : [22, 52, 18, 18, 16, 16], merges, `${title.includes('Delivery') ? 'TopSheet_Delivery' : 'TopSheet_Shuttle'}_${safeName(cycle?.cycle_name)}_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 export function exportSummaryExcel({ cycles, trips, client, soaDate, periodCovered, applyTax = true }) {
-  const columns = 5;
+  const columns = 7;
   const rows = companyHeader(columns, 'BILLING STATEMENT / STATEMENT OF ACCOUNT');
-  rows.push(['Statements', cycles.map(c => c.cycle_name).join(', '), '', 'SOA / Billing Date', soaDate || '—'], ['Period Covered', periodCovered || '—'], [], ['BILL TO'], [client?.client_name || '—'], [client?.address || '—'], [`TIN: ${client?.tin || '—'}`], [], ['DESCRIPTION OF SERVICES RENDERED'], ['Date', 'Billing Statement', 'DR No.', 'Route', 'Amount']);
+  rows.push(['Statements', cycles.map(c => c.cycle_name).join(', '), '', 'SOA / Billing Date', soaDate || '—'], ['Period Covered', periodCovered || '—'], [], ['BILL TO'], [client?.client_name || '—'], [client?.address || '—'], [`TIN: ${client?.tin || '—'}`], [], ['DESCRIPTION OF SERVICES RENDERED'], ['Date', 'Billing Statement', 'DR No.', 'Route', 'Amount', 'Backload', 'Special Trip']);
   const lineItems = trips.flatMap(trip =>
     getDrRows(trip, client?.routes).map((dr, index) => ({ trip, dr, first: index === 0 }))
   );
@@ -132,6 +143,8 @@ export function exportSummaryExcel({ cycles, trips, client, soaDate, periodCover
     dr.dr_number || '—',
     drRouteLabel(dr, trip.pickup_location),
     first ? money(trip.gross_rate) : '',
+    first ? money(trip.backload_amount) : '',
+    first ? money(trip.special_trip_total) : '',
   ]));
   rows.push(['NOTHING FOLLOWS'], []);
   cycles.forEach(cycle => {
@@ -147,9 +160,9 @@ export function exportSummaryExcel({ cycles, trips, client, soaDate, periodCover
   rows.push(['GRAND TOTAL', grandTotal], [], ['Prepared By:', '', '', 'Received By:'], ['____________________________', '', '', '____________________________'], ['Date Prepared:', formatDateDisplay(new Date().toISOString().slice(0, 10)), '', 'Date Received: ______________']);
   const tableTitle = 15;
   const totalStart = tableTitle + 3 + lineItems.length;
-  const merges = [...headerMerges(columns), { s: { r: 7, c: 1 }, e: { r: 7, c: 2 } }, { s: { r: 8, c: 1 }, e: { r: 8, c: 4 } }, ...[10, 11, 12, 13].map(r => ({ s: { r, c: 0 }, e: { r, c: 4 } })), { s: { r: tableTitle, c: 0 }, e: { r: tableTitle, c: 4 } }, { s: { r: totalStart, c: 0 }, e: { r: totalStart, c: 3 } }];
-  for (let row = totalStart + 1; row < totalStart + cycles.length * 4; row += 4) merges.push({ s: { r: row, c: 0 }, e: { r: row, c: 3 } }, { s: { r: row + 1, c: 0 }, e: { r: row + 1, c: 3 } }, { s: { r: row + 2, c: 0 }, e: { r: row + 2, c: 3 } });
-  makeSheet(rows, columns, [22, 30, 18, 48, 18], merges, `TopSheet_Summary_${safeName(client?.client_name || 'Statements')}.xlsx`);
+  const merges = [...headerMerges(columns), { s: { r: 7, c: 1 }, e: { r: 7, c: 2 } }, { s: { r: 8, c: 1 }, e: { r: 8, c: 6 } }, ...[10, 11, 12, 13].map(r => ({ s: { r, c: 0 }, e: { r, c: 6 } })), { s: { r: tableTitle, c: 0 }, e: { r: tableTitle, c: 6 } }, { s: { r: totalStart, c: 0 }, e: { r: totalStart, c: 5 } }];
+  for (let row = totalStart + 1; row < totalStart + cycles.length * 4; row += 4) merges.push({ s: { r: row, c: 0 }, e: { r: row, c: 5 } }, { s: { r: row + 1, c: 0 }, e: { r: row + 1, c: 5 } }, { s: { r: row + 2, c: 0 }, e: { r: row + 2, c: 5 } });
+  makeSheet(rows, columns, [22, 30, 18, 48, 18, 16, 16], merges, `TopSheet_Summary_${safeName(client?.client_name || 'Statements')}.xlsx`);
 }
 
 export function exportQuotationExcel(quote) {
