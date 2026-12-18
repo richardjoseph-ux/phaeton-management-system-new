@@ -61,6 +61,7 @@ export default function TripEncoding() {
         t.delivery_code?.toLowerCase().includes(search.toLowerCase()) ||
         t.particular?.toLowerCase().includes(search.toLowerCase()) ||
         t.dr_number?.toLowerCase().includes(search.toLowerCase()) ||
+        (t.dr_entries || []).some(e => e.dr_number?.toLowerCase().includes(search.toLowerCase())) ||
         t.waybill_number?.toLowerCase().includes(search.toLowerCase()) ||
         t.trip_route_code?.toLowerCase().includes(search.toLowerCase()) ||
         t.billing_cycle_name?.toLowerCase().includes(search.toLowerCase());
@@ -419,7 +420,11 @@ export default function TripEncoding() {
                     <div className="text-muted-foreground/60">Code: {trip.delivery_code}</div>
                   </td>
                   <td className="px-4 py-3 text-sm">{trip.particular || '—'}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{trip.dr_number || '—'}</td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {trip.dr_entries?.length
+                      ? trip.dr_entries.map(e => e.dr_number).filter(Boolean).join(', ')
+                      : trip.dr_number || '—'}
+                  </td>
                   <td className="px-4 py-3 font-mono text-xs">{trip.waybill_number || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs">{trip.trip_route_code || '—'}</td>
                   <td className="px-4 py-3 text-sm font-medium">{formatDateDisplay(trip.delivery_date)}</td>

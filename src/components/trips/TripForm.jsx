@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { calculateTripFees } from '@/lib/feeCalculator';
+import DrEntriesEditor from '@/components/trips/DrEntriesEditor';
 
 export default function TripForm({ open, onClose, onSaved, editData, isDuplicate = false, clients, subcontractors, billingCycles }) {
   const [form, setForm] = useState({
@@ -18,9 +19,10 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     pickup_location: '',
     delivery_location: '', delivery_code: '', trip_route_code: '',
     first_cheque_date: '', delivery_date: '', billing_date: '',
-    particular: '', dr_number: '', waybill_number: '',
+    particular: '', waybill_number: '',
     billing_cycle_id: '', billing_cycle_name: ''
   });
+  const [drEntries, setDrEntries] = useState([{ dr_number: '', delivery_code: '' }]);
   const [saving, setSaving] = useState(false);
   const [pickupOpen, setPickupOpen] = useState(false);
   const [deliveryOpen, setDeliveryOpen] = useState(false);
@@ -104,7 +106,6 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
         delivery_date: editData.delivery_date || '',
         billing_date: editData.billing_date || '',
         particular: editData.particular || '',
-        dr_number: editData.dr_number || '',
         waybill_number: editData.waybill_number || '',
         billing_cycle_id: editData.billing_cycle_id || '',
         billing_cycle_name: editData.billing_cycle_name || '',
@@ -116,10 +117,17 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
         pickup_location: '',
         delivery_location: '', delivery_code: '', trip_route_code: '',
         first_cheque_date: '', delivery_date: '', billing_date: '',
-        particular: '', dr_number: '', waybill_number: '',
+        particular: '', waybill_number: '',
         billing_cycle_id: '', billing_cycle_name: ''
       });
     }
+
+    const savedEntries = editData?.dr_entries?.length
+      ? editData.dr_entries.map(e => ({ dr_number: e.dr_number || '', delivery_code: e.delivery_code || '' }))
+      : (editData?.dr_number || editData?.delivery_code)
+        ? [{ dr_number: editData?.dr_number || '', delivery_code: editData?.delivery_code || '' }]
+        : [{ dr_number: '', delivery_code: '' }];
+    setDrEntries(savedEntries);
   }, [editData, open]);
 
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
@@ -221,12 +229,21 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
 
   const handleSave = async () => {
     setSaving(true);
+    const cleanedDrEntries = drEntries
+      .map(e => ({ dr_number: (e.dr_number || '').trim(), delivery_code: (e.delivery_code || '').trim() }))
+      .filter(e => e.dr_number);
+
     if (!editData || isDuplicate) {
+      const enteredDrs = cleanedDrEntries.map(e => e.dr_number);
       const existingTrips = await base44.entities.TripRecord.list();
-      const duplicate = existingTrips.find(t => 
+      const duplicate = existingTrips.find(t =>
         t.plate_number?.toUpperCase() === form.plate_number?.toUpperCase() &&
-        t.dr_number === form.dr_number &&
-        t.delivery_date === form.delivery_date
+        t.delivery_date === form.delivery_date &&
+        (
+          (enteredDrs.length === 0 && !t.dr_number) ||
+          enteredDrs.includes(t.dr_number) ||
+          (t.dr_entries || []).some(e => enteredDrs.includes(e.dr_number))
+        )
       );
       if (duplicate) {
         alert('A trip with the same Plate Number, DR Number, and Delivery Date already exists. Please check your entry.');
@@ -294,6 +311,8 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     ].some(field => form[field] !== editData[field]);
     const data = {
       ...form,
+      dr_number: cleanedDrEntries[0]?.dr_number || '',
+      dr_entries: cleanedDrEntries,
       ...(editData && !isDuplicate && !rateInputsChanged ? existingFinancials : calculatedFinancials)
     };
 
@@ -574,10 +593,6 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
                 <Input value={form.particular} onChange={e => set('particular', e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label>DR Number</Label>
-                <Input value={form.dr_number} onChange={e => set('dr_number', e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
                 <Label>Waybill Number</Label>
                 <Input value={form.waybill_number} onChange={e => set('waybill_number', e.target.value)} />
               </div>
@@ -615,6 +630,14 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
               </div>
             </div>
           </div>
+
+          {/* DR Numbers — one trip, many DRs */}
+          <DrEntriesEditor
+            entries={drEntries}
+            onChange={setDrEntries}
+            codeOptions={codesForDelivery}
+            disabled={!form.delivery_location}
+          />
 
           {/* FIX 2: Rate Preview UI Panel String-Cleaning Match Implementation */}
           {form.truck_type && form.client_account_id && form.pickup_location && form.delivery_location && form.delivery_code && (() => {

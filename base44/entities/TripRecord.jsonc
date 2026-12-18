@@ -62,7 +62,25 @@
     },
     "dr_number": {
       "type": "string",
-      "description": "DR Number"
+      "description": "Primary DR Number (first entry of dr_entries)"
+    },
+    "dr_entries": {
+      "type": "array",
+      "description": "All DR numbers carried by this trip, each with its own delivery code",
+      "items": {
+        "type": "object",
+        "properties": {
+          "dr_number": {
+            "type": "string"
+          },
+          "delivery_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dr_number"
+        ]
+      }
     },
     "waybill_number": {
       "type": "string"
