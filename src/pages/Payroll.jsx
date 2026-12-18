@@ -6,7 +6,8 @@ import { FileText, Sheet, ShieldCheck, PackageMinus, PlusCircle, Info } from 'lu
 import PageHeader from '@/components/ui/PageHeader';
 import { formatDateDisplay, formatDateShort } from '@/lib/dateUtils';
 import { useAppData } from '@/lib/AppDataContext';
-import { generatePayrollPDF } from '@/lib/payrollPdf';
+import { generateMultiOwnerPayrollPDF } from '@/lib/payrollPdf';
+import OwnerMultiSelect from '@/components/payroll/OwnerMultiSelect';
 import { formatAmount } from '@/lib/dateUtils';
 import { specialTripExtraDrops } from '@/lib/tripAdjustments';
 
@@ -25,7 +26,7 @@ export default function Payroll() {
   const loading = isLoading.billingCycles || isLoading.fuelSubsidies || isLoading.billingDeductions || isLoading.reimbursements || isLoading.billingReceivedClientArchives || isLoading.billingReceivedSummaries;
 
   const [selectedStatementKey, setSelectedStatementKey] = useState(null);
-  const [selectedOwner, setSelectedOwner] = useState(null);
+  const [selectedOwners, setSelectedOwners] = useState([]);
 
   const [dateTrips, setDateTrips] = useState([]);
   const [loadingTrips, setLoadingTrips] = useState(false);
@@ -81,7 +82,7 @@ export default function Payroll() {
   const selectStatement = async (statementKey) => {
     const statement = statementOptions.find(option => option.key === statementKey);
     setSelectedStatementKey(statementKey);
-    setSelectedOwner(null);
+    setSelectedOwners([]);
     setDateTrips([]);
     if (!statement) return;
     setLoadingTrips(true);
@@ -106,6 +107,11 @@ export default function Payroll() {
     return Object.values(seen).sort((a, b) => a.plate_number.localeCompare(b.plate_number));
   })();
 
+  const ownerCounts = dateTrips.reduce((acc, t) => {
+    acc[t.plate_number] = (acc[t.plate_number] || 0) + 1;
+    return acc;
+  }, {});
+
   const getFuelSubsidy = (trip) => {
     const tripDate = new Date(trip.delivery_date);
     return fuelSubsidies.find(s =>
@@ -128,14 +134,14 @@ export default function Payroll() {
     return { gross, tax, hidden, admin, fuelSubsidy, backload, specialTrip, net };
   };
 
-  const displayedTrips = selectedOwner
-    ? dateTrips.filter(t => t.plate_number === selectedOwner)
+  const displayedTrips = selectedOwners.length
+    ? dateTrips.filter(t => selectedOwners.includes(t.plate_number))
     : dateTrips;
 
   const tripsTotalPages = Math.ceil(displayedTrips.length / rowsPerPage);
   const paginatedTrips = displayedTrips.slice((tripsPage - 1) * rowsPerPage, tripsPage * rowsPerPage);
 
-  useEffect(() => { setTripsPage(1); }, [selectedStatementKey, selectedOwner]);
+  useEffect(() => { setTripsPage(1); }, [selectedStatementKey, selectedOwners]);
 
   const tripTotals = useMemo(() => {
     return displayedTrips.reduce((acc, trip) => {
@@ -155,23 +161,25 @@ export default function Payroll() {
 
   const activeCycleIds = activeCycles.map(cycle => cycle.id);
 
-  const applicableDeductions = (() => {
+  const statementDeductions = useMemo(() => {
     if (!selectedDate) return [];
-    const forStatement = billingDeductions.filter(d =>
+    return billingDeductions.filter(d =>
       d.billing_received_date === selectedDate &&
       (!d.billing_cycle_id || activeCycleIds.includes(d.billing_cycle_id))
     );
-    return selectedOwner ? forStatement.filter(d => d.plate_number === selectedOwner) : forStatement;
-  })();
+  }, [billingDeductions, selectedDate, activeCycles]);
 
-  const applicableReimbursements = useMemo(() => {
+  const statementReimbursements = useMemo(() => {
     if (!selectedDate) return [];
-    const forStatement = reimbursements.filter(r =>
+    return reimbursements.filter(r =>
       r.billing_received_date === selectedDate &&
       (!r.billing_cycle_id || activeCycleIds.includes(r.billing_cycle_id))
     );
-    return selectedOwner ? forStatement.filter(r => r.plate_number === selectedOwner) : forStatement;
-  }, [reimbursements, selectedDate, selectedOwner, activeCycles]);
+  }, [reimbursements, selectedDate, activeCycles]);
+
+  const inSelection = (plate) => selectedOwners.length === 0 || selectedOwners.includes(plate);
+  const applicableDeductions = statementDeductions.filter(d => inSelection(d.plate_number));
+  const applicableReimbursements = statementReimbursements.filter(r => inSelection(r.plate_number));
 
   const flatInsurance = applicableDeductions.reduce((s, d) => s + (d.insurance_charge || 0), 0);
   const flatOther = applicableDeductions.reduce((s, d) => s + (d.other_charges || 0), 0);
@@ -179,48 +187,50 @@ export default function Payroll() {
   
   const grandNetPayroll = tripTotals.net - flatInsurance - flatOther + totalReimbursement;
 
-  const exportPDF = async () => {
-    if (!selectedDate) return;
-    const ownerLabel = selectedOwner
-      ? ownerList.find(o => o.plate_number === selectedOwner)?.owner_name || selectedOwner
-      : 'All Owners';
-    const plateLabel = selectedOwner || '—';
+  // One owner's export section: their own trips, deductions, reimbursements and net pay
+  const buildOwnerSection = (plate, trips, deductions, reimbursementsList) => {
+    const owner = ownerList.find(o => o.plate_number === plate);
+    const totals = trips.reduce((acc, trip) => {
+      const t = calculateTripNet(trip);
+      acc.gross += t.gross;
+      acc.tax += t.tax;
+      acc.hidden += t.hidden;
+      acc.admin += t.admin;
+      acc.fuelSubsidy += t.fuelSubsidy;
+      acc.backload += t.backload;
+      acc.specialTrip += t.specialTrip;
+      return acc;
+    }, { gross: 0, tax: 0, hidden: 0, admin: 0, fuelSubsidy: 0, backload: 0, specialTrip: 0 });
 
-    const tripsWithFuel = displayedTrips.map(trip => {
+    const tripsWithFuel = trips.map(trip => {
       const t = calculateTripNet(trip);
       return { ...trip, _fuelSubsidy: t.fuelSubsidy, _netPayroll: t.net };
     });
 
     // Total Rate excludes backload and special trip so each shows as its own line
-    const totalBackload = tripTotals.backload;
-    const totalSpecialTrip = tripTotals.specialTrip;
-    const totalGross = tripTotals.gross - tripTotals.tax - tripTotals.hidden - totalBackload - totalSpecialTrip;
-    const totalAdmin = tripTotals.admin;
-    const totalCharge = flatInsurance + flatOther;
-    const totalFuelSubsidy = tripTotals.fuelSubsidy;
-    const grandTotal = totalGross + totalBackload + totalSpecialTrip - totalAdmin - totalCharge + totalReimbursement + totalFuelSubsidy;
+    const totalGross = totals.gross - totals.tax - totals.hidden - totals.backload - totals.specialTrip;
+    const totalCharge = deductions.reduce((sum, d) => sum + (d.insurance_charge || 0) + (d.other_charges || 0), 0);
+    const totalReimbursement = reimbursementsList.reduce((sum, r) => sum + (r.reimbursement_amount || 0), 0);
+    const grandTotal = totalGross + totals.backload + totals.specialTrip - totals.admin - totalCharge + totalReimbursement + totals.fuelSubsidy;
 
-    const dates = displayedTrips.map(t => t.delivery_date).filter(Boolean).sort();
-    const periodStart = dates.length ? dates[0] : null;
-    const periodEnd = dates.length ? dates[dates.length - 1] : null;
-
+    const dates = trips.map(t => t.delivery_date).filter(Boolean).sort();
     const clientCounts = {};
-    displayedTrips.forEach(t => {
+    trips.forEach(t => {
       if (t.client_name) clientCounts[t.client_name] = (clientCounts[t.client_name] || 0) + 1;
     });
     const clientName = Object.entries(clientCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
 
     const noteParts = [];
-    applicableDeductions.forEach(d => {
+    deductions.forEach(d => {
       const amt = (d.insurance_charge || 0) + (d.other_charges || 0);
       if (amt > 0) noteParts.push(`-P${formatAmount(amt)} (${d.notes || 'deduction'})`);
     });
-    applicableReimbursements.forEach(r => {
+    reimbursementsList.forEach(r => {
       if ((r.reimbursement_amount || 0) > 0) noteParts.push(`+P${formatAmount(r.reimbursement_amount)} (${r.notes || r.reimbursement_type || 'reimbursement'})`);
     });
-    const backloadTrips = displayedTrips.filter(t => t.is_backload || (t.backload_amount || 0) > 0);
+    const backloadTrips = trips.filter(t => t.is_backload || (t.backload_amount || 0) > 0);
     // Extra drops only belong to trips actually charged for a special trip
-    const specialTrips = displayedTrips.filter(t => t.is_special_trip || (t.special_trip_total || 0) > 0);
+    const specialTrips = trips.filter(t => t.is_special_trip || (t.special_trip_total || 0) > 0);
     const extraDrops = specialTrips.reduce((sum, t) => sum + specialTripExtraDrops(t), 0);
     const tripDates = (list) => {
       const uniq = [...new Set(list.map(t => formatDateShort(t.delivery_date)).filter(d => d && d !== '—'))];
@@ -229,28 +239,44 @@ export default function Payroll() {
     if (backloadTrips.length > 0) noteParts.push(`Backload on ${backloadTrips.length} trip${backloadTrips.length === 1 ? '' : 's'}${tripDates(backloadTrips)}`);
     if (extraDrops > 0) noteParts.push(`${extraDrops} extra drop${extraDrops === 1 ? '' : 's'}${tripDates(specialTrips)}`);
 
-    const notes = noteParts.join(' | ');
-
-    await generatePayrollPDF({
+    return {
       trips: tripsWithFuel,
-      ownerLabel,
-      plateLabel,
+      ownerLabel: owner?.owner_name || plate,
+      plateLabel: plate,
       cycleNames: activeCycles.map(c => c.cycle_name),
-      periodStart,
-      periodEnd,
+      periodStart: dates.length ? dates[0] : null,
+      periodEnd: dates.length ? dates[dates.length - 1] : null,
       billingDate: selectedDate,
       clientName,
       totalGross,
       totalTax: 0,
-      totalBackload,
-      totalSpecialTrip,
-      totalAdmin,
+      totalBackload: totals.backload,
+      totalSpecialTrip: totals.specialTrip,
+      totalAdmin: totals.admin,
       totalCharge,
       totalReimburse: totalReimbursement,
-      totalFuelSubsidy,
+      totalFuelSubsidy: totals.fuelSubsidy,
       grandTotal,
-      notes,
-      fileName: `Payroll_${selectedDate}_${ownerLabel.replace(/\s/g, '_')}.pdf`,
+      notes: noteParts.join(' | '),
+    };
+  };
+
+  const exportPDF = async () => {
+    if (!selectedDate) return;
+    const plates = [...new Set(displayedTrips.map(t => t.plate_number))].sort();
+    const sections = plates.map(plate => buildOwnerSection(
+      plate,
+      displayedTrips.filter(t => t.plate_number === plate),
+      statementDeductions.filter(d => d.plate_number === plate),
+      statementReimbursements.filter(r => r.plate_number === plate)
+    ));
+    const fileLabel = sections.length === 1
+      ? sections[0].ownerLabel
+      : `${sections.length}_Owners`;
+
+    await generateMultiOwnerPayrollPDF({
+      sections,
+      fileName: `Payroll_${selectedDate}_${fileLabel.replace(/\s/g, '_')}.pdf`,
     });
   };
 
@@ -260,7 +286,7 @@ export default function Payroll() {
       return;
     }
     setExporting(true);
-    const tripData = displayedTrips.map(trip => {
+    const toRow = (trip) => {
       const t = calculateTripNet(trip);
       return {
         plate_number: trip.plate_number,
@@ -280,10 +306,27 @@ export default function Payroll() {
         fuel_subsidy: t.fuelSubsidy,
         net_payroll: t.net,
       };
+    };
+    // Same grouping as the PDF: one block per owner
+    const plates = [...new Set(displayedTrips.map(t => t.plate_number))].sort();
+    const sections = plates.map(plate => {
+      const trips = displayedTrips.filter(t => t.plate_number === plate);
+      const deductions = statementDeductions.filter(d => d.plate_number === plate);
+      const ownerReimbursements = statementReimbursements.filter(r => r.plate_number === plate);
+      const owner = ownerList.find(o => o.plate_number === plate);
+      const netTotal = trips.reduce((sum, trip) => sum + calculateTripNet(trip).net, 0)
+        - deductions.reduce((sum, d) => sum + (d.insurance_charge || 0) + (d.other_charges || 0), 0)
+        + ownerReimbursements.reduce((sum, r) => sum + (r.reimbursement_amount || 0), 0);
+      return {
+        label: `${plate} — ${owner?.owner_name || ''}`.trim(),
+        trips: trips.map(toRow),
+        netTotal,
+      };
     });
-    const response = await base44.functions.invoke('exportToGoogleSheet', { sheetUrl: googleSheetUrl, trips: tripData });
+    const tripData = sections.flatMap(section => section.trips);
+    const response = await base44.functions.invoke('exportToGoogleSheet', { sheetUrl: googleSheetUrl, trips: tripData, sections });
     if (response.data.success) {
-      alert(`Exported ${tripData.length} trips to Google Sheet successfully!`);
+      alert(`Exported ${tripData.length} trips for ${sections.length} owner${sections.length === 1 ? '' : 's'} to Google Sheet successfully!`);
     } else {
       alert('Export failed: ' + response.data.message);
     }
@@ -294,7 +337,7 @@ export default function Payroll() {
     <div className="p-6">
       <PageHeader
         title="Payroll Report"
-        subtitle="Select a client statement, then filter by owner / driver"
+        subtitle="Select a client statement, then filter by one or more owners / drivers"
         actions={
           selectedDate && (
             <div className="flex gap-2">
@@ -333,26 +376,13 @@ export default function Payroll() {
             {selectedDate && (
               <div className="space-y-1">
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Owner / Driver</p>
-                <Select
-                  value={selectedOwner || '__all__'}
-                  onValueChange={v => setSelectedOwner(v === '__all__' ? null : v)}
+                <OwnerMultiSelect
+                  owners={ownerList}
+                  counts={ownerCounts}
+                  selected={selectedOwners}
+                  onChange={setSelectedOwners}
                   disabled={loadingTrips}
-                >
-                  <SelectTrigger className="w-64">
-                    <SelectValue placeholder="All Owners" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">All Owners ({dateTrips.length})</SelectItem>
-                    {ownerList.map(o => {
-                      const count = dateTrips.filter(t => t.plate_number === o.plate_number).length;
-                      return (
-                        <SelectItem key={o.plate_number} value={o.plate_number}>
-                          {o.plate_number} — {o.owner_name} ({count})
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
+                />
               </div>
             )}
           </div>

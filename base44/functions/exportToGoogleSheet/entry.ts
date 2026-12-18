@@ -9,7 +9,7 @@ Deno.serve(async (req) => {
             return Response.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const { sheetUrl, trips, deductions, reimbursements, exportType } = await req.json();
+        const { sheetUrl, trips, sections, deductions, reimbursements, exportType } = await req.json();
         
         if (!sheetUrl) {
             return Response.json({ 
@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
             'Fuel Subsidy', 'Net Payroll'
         ];
 
-        const rows = trips.map(trip => {
+        const toRow = (trip) => {
             const gross = trip.gross_rate || 0;
             const tax = trip.tax_2_percent || (gross * 0.02);
             const hidden = trip.hidden_fee_4_percent || ((gross - tax) * 0.04);
@@ -124,9 +124,18 @@ Deno.serve(async (req) => {
                 fuelSubsidy.toFixed(2),
                 net.toFixed(2)
             ];
-        });
+        };
 
-        const values = [headers, ...rows];
+        // When sections are supplied, write one block per owner: label, headers, trips, net subtotal
+        const values = Array.isArray(sections) && sections.length
+            ? sections.flatMap((section, index) => [
+                ...(index > 0 ? [[]] : []),
+                [section.label || ''],
+                headers,
+                ...(section.trips || []).map(toRow),
+                ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Net Payroll', (section.netTotal || 0).toFixed(2)]
+            ])
+            : [headers, ...trips.map(toRow)];
 
         // Clear existing data in the sheet and append new data
         // First, clear the sheet

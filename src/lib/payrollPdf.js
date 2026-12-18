@@ -64,21 +64,19 @@ const setDraw = (doc, c, w = 0.2) => {
   doc.setLineWidth(num(w, 0.2));
 };
 
-export async function generatePayrollPDF(payload) {
+// Draws one owner's payroll page onto the given document
+const drawSection = (doc, payload, logoData) => {
   const {
     trips = [],
     ownerLabel, plateLabel, cycleNames = [],
     periodStart, periodEnd, billingDate, clientName,
     totalGross, totalAdmin, totalCharge, totalBackload = 0, totalSpecialTrip = 0,
-    totalReimburse, totalFuelSubsidy, grandTotal, notes, fileName,
+    totalReimburse, totalFuelSubsidy, grandTotal, notes,
   } = payload;
 
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   const mL = PAGE.margin, mR = PAGE.w - PAGE.margin;
   const contentW = mR - mL;
   let y = PAGE.margin;
-
-  const logoData = await loadImageDataUrl(LOGO_URL);
 
   // ===== HEADER =====
   const logoSize = 16;
@@ -370,8 +368,13 @@ export async function generatePayrollPDF(payload) {
     sx += sl + gap + 6;
   });
 
-  // ===== PAGE NUMBERS =====
+};
+
+const createDoc = () => new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+const addPageNumbers = (doc) => {
   const pageCount = doc.getNumberOfPages();
+  const mR = PAGE.w - PAGE.margin;
   for (let p = 1; p <= pageCount; p++) {
     doc.setPage(p);
     doc.setFont('helvetica', 'normal');
@@ -379,6 +382,23 @@ export async function generatePayrollPDF(payload) {
     setTxt(doc, MUTED);
     doc.text(`Page ${p} of ${pageCount}`, mR, PAGE.h - 6, { align: 'right' });
   }
+};
 
+export async function generatePayrollPDF(payload) {
+  const doc = createDoc();
+  drawSection(doc, payload, await loadImageDataUrl(LOGO_URL));
+  addPageNumbers(doc);
+  doc.save(payload.fileName || 'Payroll.pdf');
+}
+
+// One document covering several owners: a separate section per owner, each on its own page
+export async function generateMultiOwnerPayrollPDF({ sections = [], fileName }) {
+  const doc = createDoc();
+  const logoData = await loadImageDataUrl(LOGO_URL);
+  sections.forEach((section, index) => {
+    if (index > 0) doc.addPage();
+    drawSection(doc, section, logoData);
+  });
+  addPageNumbers(doc);
   doc.save(fileName || 'Payroll.pdf');
 }
