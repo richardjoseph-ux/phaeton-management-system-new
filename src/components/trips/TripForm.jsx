@@ -198,6 +198,35 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
     setPickupSearch('');
   };
 
+  // A trip with a single DR has a single route, so that DR's delivery selection
+  // and the trip's rate route are kept in step in both directions.
+  const syncSingleDr = (location, code) => {
+    setDrEntries(prev => prev.length === 1
+      ? [{ ...prev[0], delivery_location: location, delivery_code: code }]
+      : prev);
+  };
+
+  const handleDrEntriesChange = (entries) => {
+    setDrEntries(entries);
+    if (entries.length !== 1) return;
+    const entry = entries[0];
+    if (!entry.delivery_location || !entry.delivery_code) return;
+    const route = routesForPickup.find(r =>
+      r.delivery_location?.trim().toUpperCase() === entry.delivery_location.trim().toUpperCase() &&
+      r.delivery_code?.trim().toUpperCase() === entry.delivery_code.trim().toUpperCase()
+    );
+    setForm(p => (
+      p.delivery_location === entry.delivery_location && p.delivery_code === entry.delivery_code
+        ? p
+        : {
+            ...p,
+            delivery_location: entry.delivery_location,
+            delivery_code: entry.delivery_code,
+            trip_route_code: route?.trip_route_code || p.trip_route_code,
+          }
+    ));
+  };
+
   const handleDeliveryChange = (location) => {
     setForm(p => ({
       ...p,
@@ -205,6 +234,7 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
       delivery_code: '',
       trip_route_code: '',
     }));
+    syncSingleDr(location, '');
     setDeliverySearch('');
   };
 
@@ -214,6 +244,7 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
       delivery_code: codeObj.code,
       trip_route_code: codeObj.trip_route_code,
     }));
+    syncSingleDr(form.delivery_location, codeObj.code);
     setCodeSearch('');
   };
 
@@ -321,11 +352,16 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
       'truck_type',
       'delivery_date',
     ].some(field => form[field] !== editData[field]);
+    // Saved financials are kept unless a rate input changed, but a trip that was
+    // saved without a rate must pick up the rate configured on its route.
+    const keepSavedFinancials = Boolean(
+      editData && !isDuplicate && !rateInputsChanged && Number(editData.gross_rate || 0) > 0
+    );
     const data = {
       ...form,
       dr_number: cleanedDrEntries[0]?.dr_number || '',
       dr_entries: cleanedDrEntries,
-      ...(editData && !isDuplicate && !rateInputsChanged ? existingFinancials : calculatedFinancials)
+      ...(keepSavedFinancials ? existingFinancials : calculatedFinancials)
     };
 
     if (editData && !isDuplicate) {
@@ -646,7 +682,7 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
           {/* DR Numbers — one trip, many DRs */}
           <DrEntriesEditor
             entries={drEntries}
-            onChange={setDrEntries}
+            onChange={handleDrEntriesChange}
             routeOptions={routesForPickup}
             disabled={!form.pickup_location}
           />
@@ -674,8 +710,11 @@ export default function TripForm({ open, onClose, onSaved, editData, isDuplicate
               'truck_type',
               'delivery_date',
             ].some(field => form[field] !== editData[field]);
-            const keepSavedFinancials = Boolean(editData && !isDuplicate && !rateInputsChanged);
-            const gross = keepSavedFinancials ? Number(editData.gross_rate || 0) : routeGross;
+            const savedGross = Number(editData?.gross_rate || 0);
+            const keepSavedFinancials = Boolean(
+              editData && !isDuplicate && !rateInputsChanged && savedGross > 0
+            );
+            const gross = keepSavedFinancials ? savedGross : routeGross;
             if (!gross) return null;
 
             const breakdownFees = keepSavedFinancials
