@@ -8,6 +8,7 @@ import { formatDateDisplay } from '@/lib/dateUtils';
 import { useAppData } from '@/lib/AppDataContext';
 import { generatePayrollPDF } from '@/lib/payrollPdf';
 import { formatAmount } from '@/lib/dateUtils';
+import { specialTripExtraDrops } from '@/lib/tripAdjustments';
 
 export default function Payroll() {
   const {
@@ -217,6 +218,11 @@ export default function Payroll() {
     applicableReimbursements.forEach(r => {
       if ((r.reimbursement_amount || 0) > 0) noteParts.push(`+P${formatAmount(r.reimbursement_amount)} (${r.notes || r.reimbursement_type || 'reimbursement'})`);
     });
+    const backloadTrips = displayedTrips.filter(t => t.is_backload || (t.backload_amount || 0) > 0).length;
+    const extraDrops = displayedTrips.reduce((sum, t) => sum + specialTripExtraDrops(t), 0);
+    if (backloadTrips > 0) noteParts.push(`Backload on ${backloadTrips} trip${backloadTrips === 1 ? '' : 's'}`);
+    if (extraDrops > 0) noteParts.push(`${extraDrops} extra drop${extraDrops === 1 ? '' : 's'}`);
+
     const notes = noteParts.join(' | ');
 
     await generatePayrollPDF({
