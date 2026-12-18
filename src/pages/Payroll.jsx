@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FileText, Sheet, ShieldCheck, PackageMinus, PlusCircle, Info } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { formatDateDisplay } from '@/lib/dateUtils';
+import { formatDateDisplay, formatDateShort } from '@/lib/dateUtils';
 import { useAppData } from '@/lib/AppDataContext';
 import { generatePayrollPDF } from '@/lib/payrollPdf';
 import { formatAmount } from '@/lib/dateUtils';
@@ -218,13 +218,16 @@ export default function Payroll() {
     applicableReimbursements.forEach(r => {
       if ((r.reimbursement_amount || 0) > 0) noteParts.push(`+P${formatAmount(r.reimbursement_amount)} (${r.notes || r.reimbursement_type || 'reimbursement'})`);
     });
-    const backloadTrips = displayedTrips.filter(t => t.is_backload || (t.backload_amount || 0) > 0).length;
+    const backloadTrips = displayedTrips.filter(t => t.is_backload || (t.backload_amount || 0) > 0);
     // Extra drops only belong to trips actually charged for a special trip
-    const extraDrops = displayedTrips
-      .filter(t => t.is_special_trip || (t.special_trip_total || 0) > 0)
-      .reduce((sum, t) => sum + specialTripExtraDrops(t), 0);
-    if (backloadTrips > 0) noteParts.push(`Backload on ${backloadTrips} trip${backloadTrips === 1 ? '' : 's'}`);
-    if (extraDrops > 0) noteParts.push(`${extraDrops} extra drop${extraDrops === 1 ? '' : 's'}`);
+    const specialTrips = displayedTrips.filter(t => t.is_special_trip || (t.special_trip_total || 0) > 0);
+    const extraDrops = specialTrips.reduce((sum, t) => sum + specialTripExtraDrops(t), 0);
+    const tripDates = (list) => {
+      const uniq = [...new Set(list.map(t => formatDateShort(t.delivery_date)).filter(d => d && d !== '—'))];
+      return uniq.length ? ` (${uniq.join(', ')})` : '';
+    };
+    if (backloadTrips.length > 0) noteParts.push(`Backload on ${backloadTrips.length} trip${backloadTrips.length === 1 ? '' : 's'}${tripDates(backloadTrips)}`);
+    if (extraDrops > 0) noteParts.push(`${extraDrops} extra drop${extraDrops === 1 ? '' : 's'}${tripDates(specialTrips)}`);
 
     const notes = noteParts.join(' | ');
 
