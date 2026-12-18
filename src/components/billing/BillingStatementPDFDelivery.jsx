@@ -181,9 +181,7 @@ export default function BillingStatementPDFDelivery() {
                         {drRouteLabel(dr)}{index === 0 && trip.trip_route_code ? ` (${trip.trip_route_code})` : ''}
                       </td>
                       <td className="px-4 py-2.5">
-                        {index === 0 && (
-                          <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium inline-flex items-center gap-1"><Truck className="w-3 h-3" />{trip.truck_type}</span>
-                        )}
+                        <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium inline-flex items-center gap-1"><Truck className="w-3 h-3" />{trip.truck_type}</span>
                       </td>
                       <td className="px-4 py-2.5 text-right font-semibold text-primary whitespace-nowrap">
                         {index === 0 ? `₱${formatAmount(trip.gross_rate || 0)}` : ''}

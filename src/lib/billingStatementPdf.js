@@ -263,7 +263,7 @@ export async function generateBillingStatementPDF({ cycle, client, trips = [], s
     doc.text(first ? formatDateDisplay(trip.delivery_date) : '', colXs[0] + 2, baseY);
     doc.text(drLines, colXs[1] + 2, baseY);
     doc.text(routeLines, colXs[2] + 2, baseY);
-    doc.text(first ? (trip.truck_type || '—') : '', colXs[3] + 2, baseY);
+    doc.text(trip.truck_type || '—', colXs[3] + 2, baseY);
     doc.text(first ? `P${formatAmount(trip.gross_rate || 0)}` : '', colXs[4] + 2, baseY);
     doc.setDrawColor(240, 240, 240);
     doc.setLineWidth(0.1);

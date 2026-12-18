@@ -73,7 +73,7 @@ function statementRows({ cycle, client, trips, lineItems = [], soaDate, periodCo
       first ? formatDateDisplay(trip.delivery_date) : '',
       dr.dr_number || '—',
       route,
-      first ? trip.truck_type || '—' : '',
+      trip.truck_type || '—',
       first ? money(trip.gross_rate) : '',
     ]);
   });
