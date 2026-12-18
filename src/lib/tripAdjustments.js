@@ -4,6 +4,15 @@ import { getDrRows } from '@/lib/drEntries';
 /** Special trip charges every DR beyond the first one. */
 export const specialTripExtraDrops = (trip) => Math.max(getDrRows(trip).length - 1, 0);
 
+/** Short payroll remarks for a trip: backload flag and how many extra drops it carried. */
+export const tripRemarkLines = (trip) => {
+  const lines = [];
+  if (trip?.is_backload || Number(trip?.backload_amount) > 0) lines.push('Backload');
+  const extras = specialTripExtraDrops(trip);
+  if (extras > 0) lines.push(`${extras} extra drop${extras === 1 ? '' : 's'}`);
+  return lines;
+};
+
 /**
  * Amount lines printed under a trip's rate in billing exports: the Backload
  * addition and the Special Trip breakdown (extra drop count, each drop amount,
