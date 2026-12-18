@@ -21,6 +21,17 @@ const TEXT = { r: 30, g: 41, b: 59 };
 
 const PAGE = { w: 210, h: 297, margin: 15 };
 
+// jsPDF's standard fonts only render Latin-1; anything else measures wrong and
+// overflows its column, so normalise text before measuring or drawing it.
+const pdfText = (value) =>
+  String(value ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\u2192\u21D2]/g, '>')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[^\x00-\xFF]/g, '');
+
 const solidLine = (doc, y, x1, x2, color = RULE) => {
   doc.setDrawColor(color.r, color.g, color.b);
   doc.setLineWidth(0.2);
@@ -181,16 +192,16 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
   solidLine(doc, y, mL, mR);
   y += 5;
 
-  const colDate = 25;
-  const colBS = 35;
+  const colDate = 28;
+  const colBS = 33;
   const colDR = 25;
   const colAmount = 28;
   const colRoute = contentW - colDate - colBS - colDR - colAmount;
   const colXs = [mL, mL + colDate, mL + colDate + colBS, mL + colDate + colBS + colDR, mL + colDate + colBS + colDR + colRoute, mR];
   const rowH = 6;
   const bottomLimit = PAGE.h - PAGE.margin - 40;
-  const routeMaxW = colRoute - 4;
-  const bsMaxW = colBS - 4;
+  const routeMaxW = colRoute - 5;
+  const bsMaxW = colBS - 5;
 
   // One row per DR entry; the trip's amount prints once on its first row.
   const lineItems = allTrips.flatMap(trip =>
@@ -225,10 +236,10 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
   let rowY = drawHeader(tableTop);
 
   const drawTripRow = ({ trip, dr, first }) => {
-    const route = drRouteLabel(dr, trip.pickup_location);
+    const route = pdfText(drRouteLabel(dr, trip.pickup_location));
     const routeLines = doc.splitTextToSize(route, routeMaxW);
-    const bsLines = doc.splitTextToSize(trip._cycle_name, bsMaxW);
-    const drLines = doc.splitTextToSize(dr.dr_number || '—', colDR - 4);
+    const bsLines = doc.splitTextToSize(pdfText(trip._cycle_name), bsMaxW);
+    const drLines = doc.splitTextToSize(pdfText(dr.dr_number) || '-', colDR - 5);
     const thisH = Math.max(rowH, routeLines.length * 4 + 2.5, bsLines.length * 4 + 2.5, drLines.length * 4 + 2.5);
     if (rowY + thisH > bottomLimit) {
       drawBorders(tableTop, rowY);
@@ -241,7 +252,7 @@ export async function generateSummaryStatementPDF({ groups = [], client, prepare
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     const baseY = rowY + 4;
-    doc.text(first ? formatDateDisplay(trip.delivery_date) : '', colXs[0] + 2, baseY);
+    doc.text(first ? pdfText(formatDateDisplay(trip.delivery_date)) : '', colXs[0] + 2, baseY);
     doc.text(first ? bsLines : '', colXs[1] + 2, baseY);
     doc.text(drLines, colXs[2] + 2, baseY);
     doc.text(routeLines, colXs[3] + 2, baseY);
